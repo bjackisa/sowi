@@ -20,6 +20,7 @@ use Sowi\Service\ReportService;
 use Sowi\Service\ResourceRegistry;
 use Sowi\Service\SettlementService;
 use Sowi\Service\Settings;
+use Sowi\Service\StripeGateway;
 use Sowi\Support\Ids;
 
 final class AdminController
@@ -283,6 +284,25 @@ final class AdminController
             'stripe.publishable_key', 'stripe.secret_key', 'stripe.webhook_secret',
         ];
         $settings = (array) $r->input('settings', []);
+        $mode = (string) ($settings['stripe.mode'] ?? Settings::get('stripe.mode', 'test'));
+        $secret = (string) ($settings['stripe.secret_key'] ?? '');
+        if ($secret === '' || $secret === '********') {
+            $secret = StripeGateway::secretKey();
+        }
+        $publishable = (string) ($settings['stripe.publishable_key'] ?? Settings::get('stripe.publishable_key', ''));
+        if ($mode === 'live') {
+            $errors = [];
+            if (!str_starts_with($secret, 'sk_live_')) {
+                $errors['stripe.secret_key'] = 'Live mode requires a live Stripe secret key (sk_live_...).';
+            }
+            if (!str_starts_with($publishable, 'pk_live_')) {
+                $errors['stripe.publishable_key'] = 'Live mode requires a live Stripe publishable key (pk_live_...).';
+            }
+            if ($errors) {
+                Response::invalid($errors);
+            }
+            $settings['stripe.demo_simulate'] = '0';
+        }
         $saved = [];
         foreach ($settings as $key => $value) {
             if (!in_array($key, $allowed, true)) {

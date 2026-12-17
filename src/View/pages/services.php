@@ -10,11 +10,17 @@ function page_services(): void
     layout_head(['page' => 'services', 'title' => 'Care services', 'canonical' => '/services', 'description' => 'Personal care, companion care, dementia care, 24-hour care and hospital-to-home support across Alameda and Contra Costa counties.']);
     ?>
 <main id="main">
-  <section class="page-hero">
-    <div class="wrap page-hero-inner">
-      <span class="eyebrow">Our care services</span>
-      <h1 class="display">Compassionate support,<br><em>tailored to your needs.</em></h1>
-      <p class="lead">A full range of professional in-home care, designed to promote safety, independence and peace of mind.</p>
+  <section class="services-hero">
+    <div class="wrap services-hero-grid">
+      <div>
+        <span class="eyebrow">Our care services</span>
+        <h1 class="display">Compassionate support,<br><em>tailored to your needs.</em></h1>
+        <p class="lead">A full range of professional in-home care, designed to promote safety, independence and peace of mind.</p>
+      </div>
+      <figure class="services-hero-figure">
+        <img src="<?= e(photo('personal-care-services.png')) ?>" alt="A caregiver helping a client at home">
+        <figcaption class="glass"><?= ph('hand-heart', '', 'fill') ?> Care that fits the person</figcaption>
+      </figure>
     </div>
   </section>
 

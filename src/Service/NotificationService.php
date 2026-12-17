@@ -18,13 +18,19 @@ final class NotificationService
         return HubClient::enabled() || SmtpMailer::enabled();
     }
 
-    public static function otpEmail(string $email, string $code, int $minutes): void
+    public static function otpEmail(string $email, string $code, int $minutes): string
     {
         $html = self::shell('Your sign-in code', 'Use this code to sign in to SOWI Home Care.',
             '<p style="font-size:15px;color:#4a4550;margin:0 0 18px">Enter this code to continue. It expires in ' . $minutes . ' minutes.</p>'
             . '<div style="font-family:ui-monospace,Menlo,monospace;font-size:34px;letter-spacing:.28em;font-weight:700;color:#6c0ba9;background:#f6f1fa;border-radius:14px;padding:18px 22px;text-align:center">' . e($code) . '</div>'
             . '<p style="font-size:13px;color:#8a8494;margin:18px 0 0">If you did not request this code, you can ignore this email. Never share it.</p>');
-        self::send('email', $email, 'otp', $html, 'Your SOWI Home Care sign-in code', null, null, null, false);
+        return self::send('email', $email, 'otp', $html, 'Your SOWI Home Care sign-in code', null, null, null, false);
+    }
+
+    public static function otpWhatsApp(string $phone, string $code, int $minutes): string
+    {
+        $body = "Your SOWI Home Care sign-in code is *{$code}*. It expires in {$minutes} minutes. Never share it." . self::sign();
+        return self::send('whatsapp', $phone, 'otp', $body, null, null, null, null, false);
     }
 
     // ── Bookings ────────────────────────────────────────────────────────────

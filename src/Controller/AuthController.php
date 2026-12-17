@@ -14,32 +14,46 @@ final class AuthController
 {
     public static function requestCode(Request $r): void
     {
-        $email = strtolower(trim($r->string('email')));
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            Response::invalid(['email' => 'Enter a valid email address.']);
+        $identifier = trim($r->string('identifier') ?: $r->string('email') ?: $r->string('phone'));
+        if ($identifier === '') {
+            Response::invalid(['identifier' => 'Enter your email address or phone number.']);
         }
-        $res = AuthService::requestOtp($email);
-        if (!$res['sent']) {
-            Response::error('429', (string) ($res['error'] ?? 'Could not send the code.'), 429);
+        $res = AuthService::requestOtp($identifier);
+        if (!empty($res['error'])) {
+            Response::invalid(['identifier' => (string) $res['error']]);
         }
         Response::ok($res);
     }
 
     public static function verify(Request $r): void
     {
-        $email = strtolower(trim($r->string('email')));
-        if (!AuthService::verifyOtp($email, $r->string('code'))) {
+        $identifier = trim($r->string('identifier') ?: $r->string('email') ?: $r->string('phone'));
+        $norm = AuthService::normalizeIdentifier($identifier);
+        if (!$norm) {
+            Response::invalid(['identifier' => 'Enter a valid email address or phone number.']);
+        }
+        if (!AuthService::verifyOtp($norm['identifier'], $r->string('code'))) {
             Response::error('401', 'That code is not valid or has expired.', 401);
         }
-        $user = UserService::findByEmail($email);
+        $email = trim($r->string('email'));
+        $user = $norm['channel'] === 'email'
+            ? UserService::findByEmail($norm['identifier'])
+            : UserService::findByPhone($norm['identifier']);
         if (!$user) {
-            $name = ucwords(str_replace(['.', '_', '-'], ' ', strstr($email, '@', true) ?: 'Client'));
-            $user = UserService::findOrCreate($name, $email);
+            $name = trim($r->string('full_name'));
+            if ($name === '') {
+                $name = $norm['channel'] === 'email'
+                    ? ucwords(str_replace(['.', '_', '-'], ' ', strstr($norm['identifier'], '@', true) ?: 'Client'))
+                    : 'SOWI Client';
+            }
+            $user = $norm['channel'] === 'email'
+                ? UserService::findOrCreate($name, $norm['identifier'])
+                : UserService::findOrCreatePhone($name, $norm['identifier'], filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null);
         }
         $remember = $r->bool('remember');
         $token = AuthService::issueSession((string) $user['id'], $remember);
         self::cookie(AuthService::SESSION_COOKIE, $token, (int) App::instance()->config('security.session_days', 30) * 86400);
-        Response::ok(['token' => $token, 'user' => UserService::public($user)]);
+        Response::ok(['token' => $token, 'user' => UserService::public($user), 'channel' => $norm['channel']]);
     }
 
     public static function logout(Request $r): void

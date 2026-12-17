@@ -8,10 +8,11 @@ function service_card(array $s, int $i = 0): string
     $price = $s['unit'] === 'hour'
         ? money_short($s['base_rate_cents']) . '<small>/hr</small>'
         : ($s['base_rate_cents'] > 0 ? money_short($s['base_rate_cents']) : 'Complimentary');
-    return '<a class="svc-card reveal" style="--i:' . $i . '" href="' . e(url('/services/' . $s['slug'])) . '">'
-        . '<span class="svc-ic">' . ph((string) $s['icon']) . '</span>'
-        . '<span class="svc-body"><span class="svc-cat">' . e((string) ($s['category_name'] ?? '')) . '</span>'
-        . '<b>' . e($s['name']) . '</b><span class="svc-tag">' . e((string) $s['tagline']) . '</span></span>'
+    return '<a class="svc-card svc-card-visual reveal" data-cat="' . e((string) ($s['category_code'] ?? '')) . '" style="--i:' . $i . '" href="' . e(url('/services/' . $s['slug'])) . '">'
+        . '<span class="svc-media"><img src="' . e(service_image((string) ($s['image'] ?? ''))) . '" alt="" loading="lazy">'
+        . '<span class="svc-ic glass">' . ph((string) $s['icon']) . '</span>'
+        . '<span class="svc-cat">' . e((string) ($s['category_name'] ?? '')) . '</span></span>'
+        . '<span class="svc-body"><b>' . e($s['name']) . '</b><span class="svc-tag">' . e((string) $s['tagline']) . '</span></span>'
         . '<span class="svc-foot"><span class="svc-price">' . $price . '</span>' . ph('arrow-up-right') . '</span>'
         . '</a>';
 }
@@ -66,7 +67,7 @@ function trust_row(): string
 
 function faq_item(string $q, string $a, int $i = 0): string
 {
-    return '<details class="faq-item" ' . ($i === 0 ? 'open' : '') . '><summary>' . e($q) . ph('plus') . '</summary><div class="faq-body">' . $a . '</div></details>';
+    return '<details class="faq-item"><summary>' . e($q) . ph('plus') . '</summary><div class="faq-body">' . $a . '</div></details>';
 }
 
 function step_card(int $n, string $kicker, string $title, string $body): string

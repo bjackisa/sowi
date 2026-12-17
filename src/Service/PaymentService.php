@@ -193,7 +193,7 @@ final class PaymentService
         $taxShare = (int) round((int) $invoice['tax_cents'] * $amount / $total);
         $subtotalShare = max(0, $amount - $taxShare);
         $fee = (int) $payment['fee_cents'];
-        $netBase = max(0, $amount - $taxShare - $fee);
+        $netBase = max(0, $amount - $taxShare);
         $commission = (int) round($netBase * SettlementService::bps() / 10000);
 
         $app->transaction(function () use ($app, $invoice, $payment, $amount, $taxShare, $subtotalShare, $netBase, $commission): void {
@@ -211,7 +211,7 @@ final class PaymentService
             $basis['total_cents'] = $amount;
             SettlementService::accrue($basis, $payment, [
                 'net_base' => $netBase, 'commission' => $commission,
-                'merchant_net' => $netBase - $commission, 'bps' => SettlementService::bps(),
+                'merchant_net' => max(0, $netBase - $fee - $commission), 'bps' => SettlementService::bps(),
             ]);
             EventService::emit('payment.paid', 'payment', (string) $payment['id'], [
                 'invoice_ref' => $invoice['ref'], 'amount_cents' => $amount, 'provider' => $payment['provider'],

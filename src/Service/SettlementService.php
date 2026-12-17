@@ -7,11 +7,11 @@ use Sowi\App;
 use Sowi\Support\Ids;
 
 /**
- * Jackisa commission (2.5% of net care revenue) and the hand-off to the hub.
+ * Jackisa commission (2.5% of care revenue before card fees) and the hand-off to the hub.
  *
  * The local `settlements` row is authoritative for SOWI's books; the hub
  * accrual mirrors it for the platform's reporting. The hub merchant is a
- * US Stripe merchant, so payouts are settled manually rather than over JPesa;
+ * US Stripe merchant, so payouts settle through Stripe rather than JPesa;
  * the accrual still snapshots the rate and records the commission.
  */
 final class SettlementService
@@ -24,10 +24,10 @@ final class SettlementService
     /** @return array{net_base:int,commission:int,merchant_net:int,bps:int} */
     public static function compute(array $invoice, array $payment): array
     {
-        $netBase = max(0, (int) $payment['amount_cents'] - (int) $invoice['tax_cents'] - (int) $payment['fee_cents']);
+        $netBase = max(0, (int) $payment['amount_cents'] - (int) $invoice['tax_cents']);
         $bps = self::bps();
         $commission = (int) round($netBase * $bps / 10000);
-        return ['net_base' => $netBase, 'commission' => $commission, 'merchant_net' => $netBase - $commission, 'bps' => $bps];
+        return ['net_base' => $netBase, 'commission' => $commission, 'merchant_net' => max(0, $netBase - (int) $payment['fee_cents'] - $commission), 'bps' => $bps];
     }
 
     public static function intent(array $invoice): void

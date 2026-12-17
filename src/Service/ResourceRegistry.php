@@ -399,7 +399,7 @@ final class ResourceRegistry
                         if ($e) {
                             $vals[$col] = $e;
                         } else {
-                            $errors[$col] = 'Enter a valid number in international format, e.g. +256772123456.';
+                            $errors[$col] = 'Enter a valid number in international format, e.g. +15105550134.';
                         }
                     } elseif ($f['max_length'] !== null && mb_strlen($v) > $f['max_length']) {
                         $errors[$col] = "At most {$f['max_length']} characters.";

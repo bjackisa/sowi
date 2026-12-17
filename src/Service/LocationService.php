@@ -41,6 +41,25 @@ final class LocationService
         }, App::instance()->all('SELECT * FROM service_areas ORDER BY sort, county'));
     }
 
+    /** @return array<int,array<string,mixed>> City centroids for the service-area map. */
+    public static function mapPoints(): array
+    {
+        return array_map(static fn (array $r): array => [
+            'city' => (string) $r['city'],
+            'county' => (string) $r['county'],
+            'zip' => (string) $r['zip'],
+            'lat' => (float) $r['lat'],
+            'lng' => (float) $r['lng'],
+            'zips' => (int) $r['zips'],
+        ], App::instance()->all(
+            'SELECT city, county, MIN(zip) AS zip, AVG(lat) AS lat, AVG(lng) AS lng, COUNT(*) AS zips
+             FROM us_zips
+             WHERE is_service_area = 1 AND lat IS NOT NULL AND lng IS NOT NULL
+             GROUP BY city, county
+             ORDER BY county, city'
+        ));
+    }
+
     /** @return array<int,array<string,mixed>> */
     public static function cities(?string $county = null): array
     {

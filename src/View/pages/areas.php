@@ -6,36 +6,45 @@ use Sowi\Service\LocationService;
 function page_areas(): void
 {
     $areas = LocationService::areas();
+    $countyImages = ['personal-care-services.png', 'companion-care-services.png', 'dementia-care-services.png'];
     layout_head(['page' => 'areas', 'title' => 'Service areas', 'canonical' => '/service-areas', 'description' => 'In-home care across Alameda and Contra Costa counties, including Emeryville, Oakland, Berkeley, Hayward, Richmond, Concord and Walnut Creek.']);
     ?>
 <main id="main">
-  <section class="page-hero">
-    <div class="wrap page-hero-inner">
-      <span class="eyebrow">Where we serve</span>
-      <h1 class="display">Trusted care,<br><em>close to your home.</em></h1>
-      <p class="lead">Professional in-home care across the East Bay, so reliable support is always within reach.</p>
-      <form class="zip-check" data-zip-form>
-        <label for="zip"><?= ph('map-pin') ?> Check your ZIP code</label>
-        <div class="zip-row"><input id="zip" name="zip" inputmode="numeric" maxlength="5" placeholder="94608" autocomplete="postal-code"><button class="btn" type="submit">Check</button></div>
-        <div class="zip-result" data-zip-result aria-live="polite"></div>
-      </form>
+  <section class="areas-hero">
+    <div class="wrap areas-hero-grid">
+      <div class="areas-hero-copy">
+        <span class="eyebrow">Where we serve</span>
+        <h1 class="display">Trusted care,<br><em>close to home.</em></h1>
+        <p class="lead">Alameda and Contra Costa counties, from a local team that knows the East Bay.</p>
+        <form class="zip-check glass" data-zip-form>
+          <label for="zip"><?= ph('map-pin') ?> Check your ZIP code</label>
+          <div class="zip-row"><input id="zip" name="zip" inputmode="numeric" maxlength="5" placeholder="94608" autocomplete="postal-code"><button class="btn" type="submit">Check</button></div>
+          <div class="zip-result" data-zip-result aria-live="polite"></div>
+        </form>
+      </div>
+      <figure class="areas-hero-figure">
+        <img src="<?= e(photo('age-cymru-1.jpg')) ?>" alt="A caregiver and client sharing a quiet moment at home">
+        <figcaption class="glass"><?= ph('shield-check', '', 'fill') ?> Alameda &amp; Contra Costa</figcaption>
+      </figure>
     </div>
   </section>
 
   <section class="section">
     <div class="wrap">
       <div class="county-grid">
-        <?php foreach ($areas as $a): ?>
-        <article class="county-panel reveal">
-          <header>
-            <span class="eyebrow"><?= $a['is_primary'] ? 'Primary coverage' : 'Extended coverage' ?></span>
-            <h2><?= e($a['county']) ?> County</h2>
-            <p>Personalized home care across the communities of <?= e($a['county']) ?> County.</p>
-          </header>
-          <div class="city-grid">
-            <?php foreach ((array) $a['cities'] as $city): ?><span><?= ph('map-pin-line') ?> <?= e($city) ?></span><?php endforeach; ?>
+        <?php foreach ($areas as $i => $a): ?>
+        <article class="county-panel county-panel-visual reveal" style="--i:<?= $i ?>">
+          <figure><img src="<?= e(photo($countyImages[$i] ?? 'care-team.jpg')) ?>" alt="" loading="lazy"></figure>
+          <div class="county-panel-body">
+            <header>
+              <span class="eyebrow"><?= $a['is_primary'] ? 'Primary coverage' : 'Extended coverage' ?></span>
+              <h2><?= e($a['county']) ?> County</h2>
+            </header>
+            <div class="city-chips">
+              <?php foreach (array_slice((array) $a['cities'], 0, 14) as $city): ?><span><?= e($city) ?></span><?php endforeach; ?>
+            </div>
+            <a class="btn btn-outline" href="<?= e(url('/book')) ?>">Book in <?= e($a['county']) ?> <?= ph('arrow-right') ?></a>
           </div>
-          <a class="btn btn-outline" href="<?= e(url('/book')) ?>">Book in <?= e($a['county']) ?></a>
         </article>
         <?php endforeach; ?>
       </div>

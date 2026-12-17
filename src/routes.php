@@ -50,8 +50,10 @@ return static function (Router $r): void {
     });
 
     $r->group('/auth', 'Sign in', function (Router $r): void {
-        $r->post('/request-code', [AuthCtl::class, 'requestCode'], ['summary' => 'Email a 6-digit sign-in code', 'body' => ['email' => '']]);
-        $r->post('/verify', [AuthCtl::class, 'verify'], ['summary' => 'Verify a code and start a session', 'body' => ['email' => '', 'code' => '', 'remember' => false]]);
+        $r->post('/request-code', [AuthCtl::class, 'requestCode'], ['summary' => 'Send a 6-digit code by email or WhatsApp', 'body' => ['identifier' => 'you@example.com or 5105550134']]);
+        $r->post('/otp/request', [AuthCtl::class, 'requestCode'], ['summary' => 'Send a 6-digit code by email or WhatsApp', 'body' => ['identifier' => 'you@example.com or 5105550134']]);
+        $r->post('/verify', [AuthCtl::class, 'verify'], ['summary' => 'Verify a code and start a session', 'body' => ['identifier' => '', 'code' => '', 'full_name' => '', 'remember' => false]]);
+        $r->post('/otp/verify', [AuthCtl::class, 'verify'], ['summary' => 'Verify a code and start a session', 'body' => ['identifier' => '', 'code' => '', 'full_name' => '', 'remember' => false]]);
         $r->post('/logout', [AuthCtl::class, 'logout'], ['summary' => 'End the session']);
         $r->get('/me', [AuthCtl::class, 'me'], ['summary' => 'Current client']);
     });

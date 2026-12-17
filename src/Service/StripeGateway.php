@@ -21,7 +21,8 @@ final class StripeGateway
 
     public static function demo(): bool
     {
-        return (bool) Settings::get('stripe.demo_simulate', App::instance()->config('stripe.demo_simulate', true));
+        return self::mode() === 'test'
+            && (bool) Settings::get('stripe.demo_simulate', App::instance()->config('stripe.demo_simulate', true));
     }
 
     public static function publishableKey(): string

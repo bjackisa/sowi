@@ -98,6 +98,7 @@ function layout_head(array $o = []): void
     'user' => $user ? ['full_name' => $user['full_name'], 'email' => $user['email'], 'phone' => $user['phone']] : null,
     'page' => $page,
 ], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
+<?= $o['head'] ?? '' ?>
 </head>
 <body class="page-<?= e($page) ?> <?= e($o['body_class'] ?? '') ?>">
 <a class="skip-link" href="#main">Skip to content</a>
@@ -189,8 +190,7 @@ function site_footer(): void
     </div>
   </div>
   <div class="wrap foot-bottom">
-    <span>&copy; <?= date('Y') ?> SOWI Home Care LLC. California Home Care Organization HCO# 014700268.</span>
-    <span>A Jackisa Technologies system.</span>
+    <span>&copy; <?= date('Y') ?> Jackisa Technologies SMC Limited, Licensed to SOWI Home Care LLC. All Rights Reserved.</span>
   </div>
 </footer>
 <div class="mobile-dock">

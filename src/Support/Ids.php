@@ -49,7 +49,7 @@ final class Ids
         return $ref;
     }
 
-    /** JPesa merchant transaction ref: same shape as the hub's LIC-… / jackisa.com's PT-… */
+    /** Merchant transaction ref: same shape as the hub's LIC-… / jackisa.com's PT-… */
     public static function merchantRef(string $orderRef): string
     {
         return 'SOWI-' . preg_replace('/[^A-Z0-9]/', '', strtoupper($orderRef)) . '-' . strtoupper(bin2hex(random_bytes(4)));

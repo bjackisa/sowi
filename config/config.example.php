@@ -74,6 +74,7 @@ return [
         'remember_days' => 365,
         'otp_ttl'       => 600,
         'otp_max_attempts' => 5,
+        'whatsapp_test_numbers' => [],
     ],
 
     'cors' => [

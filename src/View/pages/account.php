@@ -16,22 +16,46 @@ function page_login(): void
     $next = (string) ($_GET['next'] ?? '/account');
     layout_head(['page' => 'login', 'title' => 'Sign in', 'minimal' => true]);
     ?>
-<main id="main" class="pay-page">
-  <div class="pay-shell signin-shell">
-    <a class="brand pay-brand" href="<?= e(url('/')) ?>"><?= brand_logo() ?></a>
-    <div class="signin-card">
-      <h1>Sign in</h1>
-      <p class="signin-sub">We email you a one-time code. No password to remember.</p>
-      <form class="form" data-login-form data-next="<?= e($next) ?>">
-        <div class="field" data-step-email><label for="login-email">Email address</label><input id="login-email" name="email" type="email" autocomplete="email" required></div>
-        <div class="field" data-step-code hidden><label for="login-code">6-digit code</label><input id="login-code" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"><span class="field-hint" data-code-hint></span></div>
-        <button class="btn btn-lg btn-block" type="submit" data-login-submit>Email me a code</button>
+<main id="main" class="auth-page">
+  <div class="auth-bg" style="background-image:url('<?= e(photo('care-team.jpg')) ?>')"></div>
+  <div class="auth-shell">
+    <a class="brand auth-brand" href="<?= e(url('/')) ?>"><?= brand_logo() ?></a>
+    <div class="auth-card glass">
+      <div class="auth-card-head">
+        <span class="eyebrow">Welcome</span>
+        <h1>Sign in</h1>
+      </div>
+      <div class="auth-tabs" data-auth-tabs>
+        <button class="is-on" type="button" data-auth-tab="email"><?= ph('envelope-simple') ?> Email</button>
+        <button type="button" data-auth-tab="whatsapp"><?= ph('whatsapp-logo') ?> WhatsApp</button>
+      </div>
+      <form class="form auth-form" data-login-form data-next="<?= e($next) ?>">
+        <input type="hidden" name="channel" value="email">
+        <div class="field" data-step-identifier>
+          <label for="login-identifier" data-identifier-label>Email address</label>
+          <input id="login-identifier" name="identifier" type="email" autocomplete="email" inputmode="email" required>
+        </div>
+        <div class="field" data-step-name hidden>
+          <label for="login-name">Your full name</label>
+          <input id="login-name" name="full_name" autocomplete="name" placeholder="First and last name">
+        </div>
+        <div class="field" data-step-code hidden>
+          <label for="login-code">6-digit code</label>
+          <input id="login-code" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" class="otp-input">
+          <span class="field-hint" data-code-hint></span>
+        </div>
+        <button class="btn btn-lg btn-block" type="submit" data-login-submit><?= ph('paper-plane-tilt') ?> Email me a code</button>
         <p class="form-status" data-form-status aria-live="polite"></p>
+        <button class="auth-back" type="button" data-auth-back hidden><?= ph('arrow-left') ?> Use a different method</button>
       </form>
-      <div class="signin-foot">
-        <a href="<?= e(url('/')) ?>"><?= ph('arrow-left') ?> Back to home</a>
+      <div class="auth-alt">
+        <a href="<?= e(url('/')) ?>"><?= ph('arrow-left') ?> Home</a>
         <a href="<?= e(url('/admin/')) ?>">Staff sign in</a>
       </div>
+    </div>
+    <div class="auth-note glass">
+      <?= ph('shield-check', '', 'fill') ?>
+      <span>Your code is private. Never share it.</span>
     </div>
   </div>
 </main>

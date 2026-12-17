@@ -158,10 +158,9 @@ final class BookingService
             return;
         }
         if (in_array($b['status'], ['requested', 'quoted', 'assessment'], true)) {
-            App::instance()->run("UPDATE bookings SET status = 'scheduled' WHERE id = ?", [$bookingId]);
             App::instance()->run('INSERT INTO booking_history (booking_id, status, note, actor_type) VALUES (?,?,?,?)',
-                [$bookingId, 'scheduled', 'Deposit received, care scheduled', 'system']);
-            EventService::emit('booking.scheduled', 'booking', $bookingId, ['ref' => $b['ref']]);
+                [$bookingId, $b['status'], 'Deposit received, awaiting coordinator confirmation', 'system']);
+            EventService::emit('booking.deposit_paid', 'booking', $bookingId, ['ref' => $b['ref'], 'invoice_ref' => $invoice['ref'] ?? null]);
         }
     }
 

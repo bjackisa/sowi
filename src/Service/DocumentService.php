@@ -65,7 +65,8 @@ final class DocumentService
             . '<tr><td style="padding:14px 0 0;font-weight:700;border-top:2px solid #1a1520">Amount paid</td><td style="padding:14px 0 0;text-align:right;font-weight:700;border-top:2px solid #1a1520;color:#b20000">' . e(money($payment['amount_cents'])) . '</td></tr>'
             . '<tr><td style="padding:6px 0;color:#5d5668">Balance remaining</td><td style="padding:6px 0;text-align:right">' . e(money($balance)) . '</td></tr></table>';
         $html = self::shell('Payment receipt', $body);
-        return self::store('receipt', (string) $invoice['ref'], (string) $invoice['user_id'], $invoice['booking_id'] ?? null, (string) $invoice['id'], $html, 'SOWI-receipt-' . $invoice['ref'] . '.pdf');
+        $receiptKey = (string) ($payment['merchant_ref'] ?? $payment['id'] ?? $payment['created_at'] ?? '');
+        return self::store('receipt', (string) $invoice['ref'] . '-' . $receiptKey, (string) $invoice['user_id'], $invoice['booking_id'] ?? null, (string) $invoice['id'], $html, 'SOWI-receipt-' . $invoice['ref'] . '-' . preg_replace('/[^A-Za-z0-9]+/', '', $receiptKey) . '.pdf');
     }
 
     /** @return array<string,mixed> */
