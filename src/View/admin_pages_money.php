@@ -275,7 +275,7 @@ function admin_page_settings(array $staff): void
       <div>
         <div class="field"><label>Secret key</label><input name="settings[stripe.secret_key]" type="password" value="<?= ($get('stripe.secret_key') ?: StripeGateway::secretKey()) !== '' ? '********' : '' ?>" autocomplete="new-password"></div>
         <div class="field"><label>Webhook secret</label><input name="settings[stripe.webhook_secret]" type="password" value="<?= ($get('stripe.webhook_secret') ?: StripeGateway::webhookSecret()) !== '' ? '********' : '' ?>" autocomplete="new-password"></div>
-        <p class="muted small">Live mode requires your own keys. Test mode uses the bundled demo checkout.</p>
+        <p class="muted small">Demo checkout needs no key. Hosted Stripe checkout, in test or live mode, needs your own secret key.</p>
       </div>
     </div>
   </div>

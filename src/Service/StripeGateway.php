@@ -7,9 +7,9 @@ use Sowi\App;
 
 /**
  * Thin Stripe client over the REST API (no SDK), matching the dependency-free
- * approach used across the Jackisa systems. Test mode ships with Stripe's
- * public sample keys and a local demo checkout; live mode requires the
- * account's own keys, entered in the back office.
+ * approach used across the Jackisa systems. A local demo checkout ships with
+ * the app; hosted checkout requires a secret key, and live mode requires a
+ * live key entered in the back office.
  */
 final class StripeGateway
 {
