@@ -15,7 +15,7 @@
     const res = await fetch(API + path, {
       method,
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Sowi-Client': 'web' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     let data = {};
