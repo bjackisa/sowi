@@ -243,43 +243,111 @@ final class DocumentService
      */
     public static function store(string $type, string $baseRef, ?string $userId, ?string $bookingId, ?string $invoiceId, array $payload, string $filename): array
     {
+        $app = App::instance();
         $ref = $type . '-' . preg_replace('/[^A-Za-z0-9]+/', '', $baseRef);
-        $existing = App::instance()->one('SELECT * FROM documents WHERE ref = ?', [$ref]);
-        if ($existing) {
-            return $existing;
-        }
+        $existing = $app->one('SELECT * FROM documents WHERE ref = ?', [$ref]);
+        $hub = self::renderHub($type, $ref, $payload);
 
-        $hubId = null;
-        $hubUrl = null;
-        $bytes = 0;
-        if (HubClient::enabled()) {
-            $res = HubClient::document($payload, [
-                'subject' => 'SOWI Home Care ' . str_replace('_', ' ', $type),
-                'document_id' => $ref,
-                'dedupe_key' => 'sowi-doc-' . $ref,
-                'html' => '<p>Your SOWI Home Care ' . e(str_replace('_', ' ', $type)) . ' is ready.</p>',
-            ]);
-            if ($res['ok']) {
-                $hubId = (string) ($res['data']['document']['id'] ?? '');
-                $hubUrl = (string) ($res['data']['document']['url'] ?? '');
-                $bytes = (int) ($res['data']['document']['bytes'] ?? 0);
+        if ($existing) {
+            if (trim((string) ($existing['hub_url'] ?? '')) !== '') {
+                return $existing;
             }
+            if ($hub['hub_url'] === '') {
+                return $existing;
+            }
+            $app->run(
+                'UPDATE documents SET filename = ?, bytes = ?, html = ?, payload_json = ?, hub_id = ?, hub_url = ?, status = ? WHERE id = ?',
+                [$filename, $hub['bytes'], self::fallbackHtml($payload), json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $hub['hub_id'] ?: null, $hub['hub_url'], 'generated', $existing['id']]
+            );
+            return $app->one('SELECT * FROM documents WHERE id = ?', [$existing['id']]) ?? $existing;
         }
 
         $id = Ids::uuid();
-        App::instance()->run(
+        $app->run(
             'INSERT INTO documents (id, ref, type, user_id, booking_id, invoice_id, filename, mime, bytes, html, pdf_base64, payload_json, hub_id, hub_url, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-            [$id, $ref, $type, $userId, $bookingId, $invoiceId, $filename, 'application/pdf', $bytes, self::fallbackHtml($payload), null, json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $hubId ?: null, $hubUrl ?: null, 'generated']
+            [$id, $ref, $type, $userId, $bookingId, $invoiceId, $filename, 'application/pdf', $hub['bytes'], self::fallbackHtml($payload), null, json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $hub['hub_id'] ?: null, $hub['hub_url'] ?: null, 'generated']
         );
-        return App::instance()->one('SELECT * FROM documents WHERE id = ?', [$id]) ?? [];
+        return $app->one('SELECT * FROM documents WHERE id = ?', [$id]) ?? [];
     }
 
-    /** @return array<string,mixed>|null */
-    /** Return the invoice PDF, generating it once if it is missing. */
+    /**
+     * Re-render a legacy local document on the hub. Old rows created before the
+     * hub pipeline have no hub_url and would otherwise keep serving locally.
+     *
+     * @param array<string,mixed> $doc
+     * @return array<string,mixed>
+     */
+    public static function refresh(array $doc): array
+    {
+        if (trim((string) ($doc['hub_url'] ?? '')) !== '') {
+            return $doc;
+        }
+        $type = (string) ($doc['type'] ?? '');
+        try {
+            if ($type === 'invoice') {
+                $invoice = !empty($doc['invoice_id']) ? InvoiceService::get((string) $doc['invoice_id']) : null;
+                if ($invoice) {
+                    return self::invoice($invoice);
+                }
+            } elseif ($type === 'receipt') {
+                $invoice = !empty($doc['invoice_id']) ? InvoiceService::get((string) $doc['invoice_id']) : null;
+                $payment = $invoice ? App::instance()->one(
+                    "SELECT * FROM payments WHERE invoice_id = ? AND status = 'succeeded' ORDER BY paid_at DESC, created_at DESC LIMIT 1",
+                    [$invoice['id']]
+                ) : null;
+                if ($invoice && $payment) {
+                    return self::receipt($invoice, $payment);
+                }
+            } elseif ($type === 'care_plan') {
+                $booking = !empty($doc['booking_id']) ? BookingService::get((string) $doc['booking_id']) : null;
+                if ($booking) {
+                    return self::carePlan($booking);
+                }
+            } elseif ($type === 'statement') {
+                $user = !empty($doc['user_id']) ? UserService::find((string) $doc['user_id']) : null;
+                if ($user) {
+                    return self::statement($user, InvoiceService::forUser((string) $user['id']));
+                }
+            }
+        } catch (\Throwable $e) {
+            App::instance()->log('error', 'document refresh failed', ['ref' => $doc['ref'] ?? '', 'error' => $e->getMessage()]);
+        }
+        return $doc;
+    }
+
+    /**
+     * @param array<string,mixed> $payload
+     * @return array{hub_id:string,hub_url:string,bytes:int}
+     */
+    private static function renderHub(string $type, string $ref, array $payload): array
+    {
+        $hub = ['hub_id' => '', 'hub_url' => '', 'bytes' => 0];
+        if (!HubClient::enabled()) {
+            return $hub;
+        }
+        $res = HubClient::document($payload, [
+            'subject' => 'SOWI Home Care ' . str_replace('_', ' ', $type),
+            'document_id' => $ref,
+            'dedupe_key' => 'sowi-doc-' . $ref,
+            'html' => '<p>Your SOWI Home Care ' . e(str_replace('_', ' ', $type)) . ' is ready.</p>',
+        ]);
+        if ($res['ok']) {
+            $hub['hub_id'] = (string) ($res['data']['document']['id'] ?? '');
+            $hub['hub_url'] = (string) ($res['data']['document']['url'] ?? '');
+            $hub['bytes'] = (int) ($res['data']['document']['bytes'] ?? 0);
+        }
+        return $hub;
+    }
+
+    /** Return the invoice PDF, generating or refreshing it on the hub. */
     public static function ensureInvoice(array $invoice): array
     {
         $ref = 'invoice-' . preg_replace('/[^A-Za-z0-9]+/', '', (string) $invoice['ref']);
-        return self::byRef($ref) ?? self::invoice($invoice);
+        $doc = self::byRef($ref);
+        if ($doc !== null && trim((string) ($doc['hub_url'] ?? '')) === '') {
+            $doc = self::refresh($doc);
+        }
+        return $doc ?? self::invoice($invoice);
     }
 
     public static function byRef(string $ref): ?array

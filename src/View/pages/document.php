@@ -10,6 +10,9 @@ function page_document(string $ref): void
         page_404();
         return;
     }
+    if (trim((string) ($doc['hub_url'] ?? '')) === '') {
+        $doc = DocumentService::refresh($doc);
+    }
     $hubUrl = trim((string) ($doc['hub_url'] ?? ''));
     if ($hubUrl !== '') {
         header('Location: ' . $hubUrl, true, 302);
