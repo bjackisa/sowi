@@ -130,7 +130,7 @@ final class HubClient
             'document' => $document,
             'document_id' => $opts['document_id'] ?? '',
             'dedupe_key' => $opts['dedupe_key'] ?? '',
-            'package_name' => 'Home Care',
+            'package_name' => 'Enterprise',
         ];
         if (!empty($opts['emails'])) {
             $payload['emails'] = array_values($opts['emails']);
