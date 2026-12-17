@@ -35,6 +35,9 @@ function admin_cookie(string $name, string $value, int $ttl): void
 }
 
 $staff = AuthService::staffFromToken((string) ($_COOKIE[AuthService::STAFF_COOKIE] ?? ''));
+if ($staff && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+    \Sowi\Service\SchedulerService::runDue();
+}
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $action = (string) ($_POST['action'] ?? '');

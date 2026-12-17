@@ -17,3 +17,8 @@ if (str_starts_with($path, '/api/')) {
 }
 
 PageRouter::dispatch($path);
+
+if (function_exists('fastcgi_finish_request')) {
+    fastcgi_finish_request();
+}
+\Sowi\Service\SchedulerService::runDue();
