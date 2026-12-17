@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /account
+Disallow: /api
+Disallow: /pay
+Disallow: /booking
+Disallow: /document
+
+Sitemap: https://sowi.jackisa.com/sitemap.xml

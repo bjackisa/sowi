@@ -1,0 +1,10 @@
+config/config.local.php
+.oei-base/
+.openhands/
+.agent_tmp/
+node_modules/
+vendor/
+*.log
+logs/
+.env
+.DS_Store
