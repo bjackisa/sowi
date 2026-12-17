@@ -111,6 +111,36 @@ final class HubClient
         ];
     }
 
+    /**
+     * Render, store and optionally deliver a document on the hub.
+     *
+     * @param array<string,mixed> $document Structured document payload.
+     * @param array{subject?:string,document_id?:string,dedupe_key?:string,html?:string,emails?:array<int,string>,whatsapp?:array<int,string>} $opts
+     * @return array{ok:bool,status:int,data:array<string,mixed>,error:?string}
+     */
+    public static function document(array $document, array $opts = []): array
+    {
+        $payload = [
+            'tenant_id' => 'sowi',
+            'company_name' => 'SOWI Home Care LLC',
+            'company_logo_url' => rtrim((string) App::instance()->config('app.base_url', 'https://sowi.jackisa.com'), '/') . '/assets/img/brand/logo-full.png',
+            'event' => 'sowi.document',
+            'subject' => $opts['subject'] ?? 'SOWI Home Care document',
+            'html' => $opts['html'] ?? '<p>Your SOWI Home Care document is ready.</p>',
+            'document' => $document,
+            'document_id' => $opts['document_id'] ?? '',
+            'dedupe_key' => $opts['dedupe_key'] ?? '',
+            'package_name' => 'Home Care',
+        ];
+        if (!empty($opts['emails'])) {
+            $payload['emails'] = array_values($opts['emails']);
+        }
+        if (!empty($opts['whatsapp'])) {
+            $payload['whatsapp'] = array_values($opts['whatsapp']);
+        }
+        return self::post('notify', $payload);
+    }
+
     public static function settlement(string $event, array $payload): array
     {
         return self::post('settlements/' . $event, $payload);

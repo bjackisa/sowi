@@ -50,7 +50,6 @@ final class MetaController
             'pricing' => [
                 'min_hours' => (int) Settings::get('pricing.min_hours', 4),
                 'deposit_percent' => (int) Settings::get('pricing.deposit_percent', 25),
-                'commission_bps' => (int) Settings::get('commission.bps', 250),
             ],
             'locations' => \Sowi\Service\LocationService::tree(),
         ]);

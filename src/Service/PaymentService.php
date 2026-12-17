@@ -10,7 +10,7 @@ use Sowi\Support\Ids;
  * Stripe payments (hosted Checkout in test or live mode) plus a local demo
  * checkout so the system can be exercised without a Stripe account. Every
  * successful payment is finalised exactly once: invoice balance, double-entry
- * ledger, 2.5% Jackisa commission, receipt document and notifications.
+ * ledger, hub commission accrual, receipt document and notifications.
  */
 final class PaymentService
 {
@@ -178,7 +178,7 @@ final class PaymentService
     }
 
     /**
-     * Apply a succeeded payment: invoice balance, ledger, commission, receipt.
+     * Apply a succeeded payment: invoice balance, ledger, hub accrual, receipt.
      * Idempotent per payment id.
      */
     public static function finalize(array $invoice, array $payment): void
@@ -192,11 +192,7 @@ final class PaymentService
         $total = max(1, (int) $invoice['total_cents']);
         $taxShare = (int) round((int) $invoice['tax_cents'] * $amount / $total);
         $subtotalShare = max(0, $amount - $taxShare);
-        $fee = (int) $payment['fee_cents'];
-        $netBase = max(0, $amount - $taxShare);
-        $commission = (int) round($netBase * SettlementService::bps() / 10000);
-
-        $app->transaction(function () use ($app, $invoice, $payment, $amount, $taxShare, $subtotalShare, $netBase, $commission): void {
+        $app->transaction(function () use ($app, $invoice, $payment, $amount, $taxShare, $subtotalShare): void {
             $locked = $app->one('SELECT amount_paid_cents FROM invoices WHERE id = ? FOR UPDATE', [$invoice['id']]);
             $paid = (int) ($locked['amount_paid_cents'] ?? 0) + $amount;
             $status = $paid >= (int) $invoice['total_cents'] ? 'paid' : 'partial';
@@ -207,12 +203,9 @@ final class PaymentService
             $basis = $invoice;
             $basis['subtotal_cents'] = $subtotalShare;
             $basis['tax_cents'] = $taxShare;
-            LedgerService::recordSale($basis, $payment, $commission);
+            LedgerService::recordSale($basis, $payment);
             $basis['total_cents'] = $amount;
-            SettlementService::accrue($basis, $payment, [
-                'net_base' => $netBase, 'commission' => $commission,
-                'merchant_net' => max(0, $netBase - $fee - $commission), 'bps' => SettlementService::bps(),
-            ]);
+            SettlementService::accrue($basis, $payment);
             EventService::emit('payment.paid', 'payment', (string) $payment['id'], [
                 'invoice_ref' => $invoice['ref'], 'amount_cents' => $amount, 'provider' => $payment['provider'],
             ]);

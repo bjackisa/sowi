@@ -1141,6 +1141,7 @@ input[readonly]{background:var(--paper);color:var(--ink-2);cursor:default}
   .testimonial-track{animation:none;gap:14px}
   .testimonial-card{scroll-snap-align:start}
 }
-@media(max-width:900px){.testimonial-track{align-items:flex-start}}
+@media(max-width:900px){.testimonial-track{align-items:stretch}}
+@media(max-width:900px){.testimonial-card{height:248px;overflow:hidden}.testimonial-card blockquote{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}}
 
 .service-preview:empty{display:none}

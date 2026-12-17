@@ -84,49 +84,6 @@ function admin_page_payments(array $staff): void
     admin_foot();
 }
 
-function admin_page_settlements(array $staff): void
-{
-    $from = (string) ($_GET['from'] ?? date('Y-m-01'));
-    $to = (string) ($_GET['to'] ?? date('Y-m-d'));
-    $summary = SettlementService::summary($from, $to);
-    $ledger = LedgerService::trialBalance($from, $to);
-    $rows = App::instance()->all('SELECT * FROM settlements ORDER BY created_at DESC LIMIT 200');
-    $queue = App::instance()->all("SELECT status, COUNT(*) AS n FROM settlement_queue GROUP BY status");
-    admin_head('Commission', '/admin/settlements', $staff, 'Jackisa commission at ' . number_format($summary['bps'] / 100, 2) . '%');
-    ?>
-<form class="filter-bar" method="get">
-  <input type="date" name="from" value="<?= e($from) ?>" class="input-sm"><span class="muted">to</span><input type="date" name="to" value="<?= e($to) ?>" class="input-sm"><button class="btn btn-sm">Apply</button>
-</form>
-<div class="kpi-grid">
-  <?= admin_kpi('Gross collected', money($summary['gross']), 'currency-dollar', 'tone-red') ?>
-  <?= admin_kpi('Jackisa commission', money($summary['commission']), 'chart-line-up', 'tone-purple') ?>
-  <?= admin_kpi('Merchant net', money($summary['merchant_net']), 'wallet') ?>
-  <?= admin_kpi('Processing fees', money($summary['fees']), 'credit-card', 'tone-amber') ?>
-</div>
-<div class="admin-grid-2">
-  <div class="panel">
-    <div class="panel-head"><h2>Ledger</h2><span class="muted"><?= e($from) ?> to <?= e($to) ?></span></div>
-    <div class="table-wrap"><table class="data-table"><thead><tr><th>Account</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead><tbody>
-      <?php foreach ($ledger as $l): ?>
-      <tr><td><?= e($l['label']) ?></td><td><?= e(money($l['debit'])) ?></td><td><?= e(money($l['credit'])) ?></td><td><?= e(money($l['balance'])) ?></td></tr>
-      <?php endforeach; ?>
-    </tbody></table></div>
-    <?php $q = array_column($queue, 'n', 'status'); ?>
-    <p class="muted small">Settlement queue: <?= (int) ($q['pending'] ?? 0) ?> pending, <?= (int) ($q['failed'] ?? 0) ?> failed, <?= (int) ($q['sent'] ?? 0) ?> sent.</p>
-  </div>
-  <div class="panel">
-    <div class="panel-head"><h2>Recent settlements</h2></div>
-    <div class="table-wrap"><table class="data-table"><thead><tr><th>Invoice</th><th>Gross</th><th>Commission</th><th>Status</th></tr></thead><tbody>
-      <?php foreach ($rows as $r): ?>
-      <tr><td><?= e((string) (App::instance()->value('SELECT ref FROM invoices WHERE id = ?', [$r['invoice_id']]) ?? '')) ?></td><td><?= e(money($r['gross_cents'])) ?></td><td><?= e(money($r['commission_cents'])) ?></td><td><?= admin_status((string) $r['status']) ?></td></tr>
-      <?php endforeach; ?>
-    </tbody></table></div>
-  </div>
-</div>
-<?php
-    admin_foot();
-}
-
 function admin_page_documents(array $staff): void
 {
     $docs = App::instance()->all('SELECT * FROM documents ORDER BY created_at DESC LIMIT 300');
@@ -254,7 +211,7 @@ function admin_page_settings(array $staff): void
       <h3>Pricing</h3>
       <div class="field-row"><div class="field"><label>Minimum hours</label><input name="settings[pricing.min_hours]" type="number" step="1" value="<?= e($get('pricing.min_hours')) ?>"></div><div class="field"><label>Deposit %</label><input name="settings[pricing.deposit_percent]" type="number" value="<?= e($get('pricing.deposit_percent')) ?>"></div></div>
       <div class="field-row"><div class="field"><label>After-hours multiplier</label><input name="settings[pricing.after_hours_multiplier]" type="number" step="0.01" value="<?= e($get('pricing.after_hours_multiplier')) ?>"></div><div class="field"><label>Weekend multiplier</label><input name="settings[pricing.weekend_multiplier]" type="number" step="0.01" value="<?= e($get('pricing.weekend_multiplier')) ?>"></div></div>
-      <div class="field-row"><div class="field"><label>Cancellation hours</label><input name="settings[pricing.cancellation_hours]" type="number" value="<?= e($get('pricing.cancellation_hours')) ?>"></div><div class="field"><label>Commission bps</label><input name="settings[commission.bps]" type="number" value="<?= e($get('commission.bps')) ?>"></div></div>
+      <div class="field"><label>Cancellation hours</label><input name="settings[pricing.cancellation_hours]" type="number" value="<?= e($get('pricing.cancellation_hours')) ?>"></div>
       <div class="field-row"><div class="field"><label>Lead time hours</label><input name="settings[booking.lead_time_hours]" type="number" value="<?= e($get('booking.lead_time_hours')) ?>"></div><div class="field"><label>Max horizon days</label><input name="settings[booking.max_horizon_days]" type="number" value="<?= e($get('booking.max_horizon_days')) ?>"></div></div>
       <h3 class="mt">Notifications</h3>
       <input type="hidden" name="settings[notifications.email]" value="0">

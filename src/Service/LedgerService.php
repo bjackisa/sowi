@@ -7,8 +7,9 @@ use Sowi\App;
 
 /**
  * Double-entry ledger. Every settled invoice posts balanced entries so the
- * back office can show cash, processor fees, sales tax owed, revenue and the
- * Jackisa commission separately. Amounts are integer cents.
+ * back office can show cash, processor fees, sales tax owed and revenue.
+ * Jackisa commission lives in Jackisa Office, not in this ledger. Amounts are
+ * integer cents.
  */
 final class LedgerService
 {
@@ -27,7 +28,7 @@ final class LedgerService
      *
      * @return array<int,array{account:string,debit:int,credit:int,memo:string}>
      */
-    public static function recordSale(array $invoice, array $payment, int $commissionCents): array
+    public static function recordSale(array $invoice, array $payment, int $commissionCents = 0): array
     {
         $gross = (int) $payment['amount_cents'];
         $fee = (int) $payment['fee_cents'];
@@ -47,7 +48,7 @@ final class LedgerService
             $entries[] = ['account' => 'commission_expense', 'debit' => $commissionCents, 'credit' => 0, 'memo' => 'Jackisa commission ' . $invoice['ref']];
             $entries[] = ['account' => 'jackisa_commission_payable', 'debit' => 0, 'credit' => $commissionCents, 'memo' => 'Commission payable ' . $invoice['ref']];
         }
-        self::post($entries, 'invoice', (string) $invoice['id']);
+        self::post($entries, 'payment', (string) $payment['id']);
         return $entries;
     }
 

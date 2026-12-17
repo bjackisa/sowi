@@ -17,8 +17,6 @@ final class ReportService
         $paid = "SELECT COALESCE(SUM(amount_cents),0) FROM payments WHERE status = 'succeeded' AND DATE(paid_at) BETWEEN ? AND ?";
         $revenue = (int) $app->value($paid, [$from, $to]);
         $fees = (int) $app->value("SELECT COALESCE(SUM(fee_cents),0) FROM payments WHERE status = 'succeeded' AND DATE(paid_at) BETWEEN ? AND ?", [$from, $to]);
-        $commission = (int) $app->value("SELECT COALESCE(SUM(commission_cents),0) FROM settlements WHERE DATE(created_at) BETWEEN ? AND ?", [$from, $to]);
-
         $series = [];
         for ($i = 5; $i >= 0; $i--) {
             $m = date('Y-m', strtotime("-$i months"));
@@ -33,7 +31,6 @@ final class ReportService
             'range' => ['from' => $from, 'to' => $to],
             'revenue_cents' => $revenue,
             'fees_cents' => $fees,
-            'commission_cents' => $commission,
             'bookings_total' => (int) $app->value('SELECT COUNT(*) FROM bookings'),
             'bookings_open' => (int) $app->value("SELECT COUNT(*) FROM bookings WHERE status IN ('requested','assessment','quoted','scheduled','in_progress')"),
             'bookings_today' => (int) $app->value('SELECT COUNT(*) FROM bookings WHERE start_date = CURDATE()'),

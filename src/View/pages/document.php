@@ -10,6 +10,11 @@ function page_document(string $ref): void
         page_404();
         return;
     }
+    $hubUrl = trim((string) ($doc['hub_url'] ?? ''));
+    if ($hubUrl !== '') {
+        header('Location: ' . $hubUrl, true, 302);
+        exit;
+    }
     $pdf = (string) ($doc['pdf_base64'] ?? '');
     if ($pdf !== '') {
         $bytes = base64_decode($pdf, true);

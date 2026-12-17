@@ -97,7 +97,6 @@ $routes = [
     '/services' => 'admin_page_services',
     '/invoices' => 'admin_page_invoices',
     '/payments' => 'admin_page_payments',
-    '/settlements' => 'admin_page_settlements',
     '/documents' => 'admin_page_documents',
     '/messages' => 'admin_page_messages',
     '/tax' => 'admin_page_tax',

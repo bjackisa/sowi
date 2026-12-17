@@ -165,7 +165,7 @@ function sowi_setting_keys(): array
         'business.hours', 'business.license', 'business.support_whatsapp', 'business.admin_alert_whatsapp',
         'business.admin_alert_email', 'business.instagram', 'business.map_url',
         'pricing.min_hours', 'pricing.deposit_percent', 'pricing.after_hours_multiplier', 'pricing.weekend_multiplier',
-        'pricing.cancellation_hours', 'commission.bps', 'notifications.email', 'notifications.whatsapp',
+        'pricing.cancellation_hours', 'notifications.email', 'notifications.whatsapp',
         'booking.lead_time_hours', 'booking.max_horizon_days', 'stripe.mode', 'stripe.demo_simulate',
         'stripe.publishable_key', 'stripe.secret_key', 'stripe.webhook_secret',
     ];
@@ -184,7 +184,7 @@ function admin_page_dashboard(array $staff): void
     ?>
 <div class="kpi-grid">
   <?= admin_kpi('Revenue this month', money($d['revenue_cents']), 'currency-dollar', 'tone-red') ?>
-  <?= admin_kpi('Jackisa commission', money($d['commission_cents']), 'chart-line-up', 'tone-purple') ?>
+  <?= admin_kpi('Card processing fees', money($d['fees_cents']), 'credit-card', 'tone-purple') ?>
   <?= admin_kpi('Open bookings', (string) $d['bookings_open'], 'calendar-check') ?>
   <?= admin_kpi('Outstanding invoices', money($d['invoices_outstanding']), 'receipt', 'tone-amber') ?>
 </div>

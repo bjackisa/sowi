@@ -14,11 +14,9 @@ use Sowi\Service\CatalogService;
 use Sowi\Service\DocumentService;
 use Sowi\Service\EventService;
 use Sowi\Service\InvoiceService;
-use Sowi\Service\LedgerService;
 use Sowi\Service\PaymentService;
 use Sowi\Service\ReportService;
 use Sowi\Service\ResourceRegistry;
-use Sowi\Service\SettlementService;
 use Sowi\Service\Settings;
 use Sowi\Service\StripeGateway;
 use Sowi\Support\Ids;
@@ -226,17 +224,6 @@ final class AdminController
         Response::ok(['items' => App::instance()->all('SELECT * FROM payments ORDER BY created_at DESC LIMIT 500')]);
     }
 
-    public static function settlements(Request $r): void
-    {
-        Auth::requireScope($r, 'reports:read');
-        Response::ok([
-            'summary' => SettlementService::summary($r->string('from') ?: null, $r->string('to') ?: null),
-            'items' => App::instance()->all('SELECT * FROM settlements ORDER BY created_at DESC LIMIT 300'),
-            'ledger' => LedgerService::trialBalance($r->string('from') ?: null, $r->string('to') ?: null),
-            'ledger_totals' => LedgerService::totals($r->string('from') ?: null, $r->string('to') ?: null),
-        ]);
-    }
-
     public static function documents(Request $r): void
     {
         Auth::requireScope($r, 'documents:write');
@@ -279,7 +266,7 @@ final class AdminController
             'business.name', 'business.phone', 'business.email', 'business.address', 'business.hours', 'business.license',
             'business.support_whatsapp', 'business.admin_alert_whatsapp', 'business.admin_alert_email',
             'pricing.min_hours', 'pricing.deposit_percent', 'pricing.after_hours_multiplier', 'pricing.weekend_multiplier',
-            'pricing.cancellation_hours', 'commission.bps', 'notifications.email', 'notifications.whatsapp',
+            'pricing.cancellation_hours', 'notifications.email', 'notifications.whatsapp',
             'booking.lead_time_hours', 'booking.max_horizon_days', 'stripe.mode', 'stripe.demo_simulate',
             'stripe.publishable_key', 'stripe.secret_key', 'stripe.webhook_secret',
         ];

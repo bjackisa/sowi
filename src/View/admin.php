@@ -34,7 +34,6 @@ function admin_nav(array $staff): array
         'Money' => [
             ['/admin/invoices', 'Invoices', 'receipt', 'invoices:read'],
             ['/admin/payments', 'Payments', 'credit-card', 'payments:read'],
-            ['/admin/settlements', 'Commission', 'chart-line-up', 'reports:read'],
             ['/admin/tax', 'Tax report', 'percent', 'reports:read'],
         ],
         'System' => [

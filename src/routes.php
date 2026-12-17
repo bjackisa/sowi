@@ -96,7 +96,6 @@ return static function (Router $r): void {
         $r->get('/invoices', [Adm::class, 'invoices'], ['summary' => 'Invoices', 'auth' => 'scope:invoices:read']);
         $r->post('/invoices/{ref}/pay', [Adm::class, 'payInvoice'], ['summary' => 'Record a manual payment', 'auth' => 'scope:payments:write']);
         $r->get('/payments', [Adm::class, 'payments'], ['summary' => 'Payments', 'auth' => 'scope:payments:read']);
-        $r->get('/settlements', [Adm::class, 'settlements'], ['summary' => 'Commission settlements and ledger', 'auth' => 'scope:reports:read']);
         $r->get('/documents', [Adm::class, 'documents'], ['summary' => 'Documents', 'auth' => 'scope:documents:write']);
         $r->post('/documents/{ref}/send', [Adm::class, 'sendDocument'], ['summary' => 'Send a document', 'auth' => 'scope:documents:write']);
         $r->get('/settings', [Adm::class, 'settings'], ['summary' => 'Business settings', 'auth' => 'scope:settings:read']);

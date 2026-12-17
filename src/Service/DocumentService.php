@@ -7,10 +7,11 @@ use Sowi\App;
 use Sowi\Support\Ids;
 
 /**
- * Branded documents: invoices, receipts, care plans and statements. Each is
- * rendered as print-ready HTML with the SOWI logo embedded, converted to a PDF
- * on the Jackisa hub and stored, then delivered over WhatsApp or email with the
- * PDF attached. If the hub is offline the HTML is still served and printable.
+ * Branded documents rendered and stored on lic.jackisa.com. Each document is
+ * sent to the hub as structured content, the hub renders it with the shared
+ * Jackisa Office document frame in SOWI colours, stores the PDF under
+ * documents/sowi and returns the public URL. The local row keeps the URL and
+ * the payload so the same document can be re-sent later.
  */
 final class DocumentService
 {
@@ -20,139 +21,255 @@ final class DocumentService
     public static function invoice(array $invoice, ?array $user = null): array
     {
         $user = $user ?? UserService::find((string) $invoice['user_id']) ?? [];
-        $rows = '';
-        foreach ($invoice['line_items'] as $line) {
-            $rows .= '<tr><td style="padding:10px 0;border-bottom:1px solid #eee6e1">' . e($line['label']) . '</td>'
-                . '<td style="padding:10px 0;border-bottom:1px solid #eee6e1;text-align:right;white-space:nowrap">' . e(self::qty((float) $line['qty'])) . '</td>'
-                . '<td style="padding:10px 0;border-bottom:1px solid #eee6e1;text-align:right;white-space:nowrap">' . e(money($line['amount_cents'])) . '</td></tr>';
+        $booking = !empty($invoice['booking_id'])
+            ? App::instance()->one('SELECT * FROM bookings WHERE id = ?', [$invoice['booking_id']])
+            : null;
+        $balance = max(0, (int) $invoice['total_cents'] - (int) $invoice['amount_paid_cents']);
+        $status = (string) ($invoice['status'] ?? 'sent');
+
+        $rows = [];
+        foreach ((array) $invoice['line_items'] as $line) {
+            $rows[] = [(string) $line['label'], self::qty((float) $line['qty']), money($line['amount_cents'])];
         }
-        $taxRate = number_format(((int) ($invoice['tax_cents'] ?? 0) > 0 ? 0 : 0), 2);
-        $taxLabel = 'Sales tax' . ((int) $invoice['tax_cents'] === 0 ? ' (services exempt)' : '');
-        $body = '<div style="display:flex;justify-content:space-between;gap:20px;margin-bottom:26px">'
-            . '<div><div style="font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.16em;color:#8a8494">BILLED TO</div>'
-            . '<div style="font-size:15px;font-weight:600;margin-top:6px">' . e($user['full_name'] ?? '') . '</div>'
-            . '<div style="font-size:13px;color:#5d5668">' . e($user['email'] ?? '') . ($user['phone'] ? '<br>' . e(PhoneService::pretty($user['phone'])) : '') . '</div></div>'
-            . '<div style="text-align:right"><div style="font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.16em;color:#8a8494">INVOICE</div>'
-            . '<div style="font-size:22px;font-weight:700;color:#b20000">' . e($invoice['ref']) . '</div>'
-            . '<div style="font-size:12px;color:#5d5668">Issued ' . e(date('M j, Y', strtotime((string) ($invoice['issued_at'] ?: $invoice['created_at'])))) . '</div>'
-            . '<div style="font-size:12px;color:#5d5668">Due ' . e(date('M j, Y', strtotime((string) ($invoice['due_date'] ?: $invoice['created_at'])))) . '</div></div></div>'
-            . '<table style="width:100%;border-collapse:collapse;font-size:14px;color:#1a1520"><thead><tr>'
-            . '<th style="text-align:left;padding:0 0 8px;font-size:11px;letter-spacing:.12em;color:#8a8494;font-weight:600">DESCRIPTION</th>'
-            . '<th style="text-align:right;padding:0 0 8px;font-size:11px;letter-spacing:.12em;color:#8a8494;font-weight:600">QTY</th>'
-            . '<th style="text-align:right;padding:0 0 8px;font-size:11px;letter-spacing:.12em;color:#8a8494;font-weight:600">AMOUNT</th>'
-            . '</tr></thead><tbody>' . $rows . '</tbody></table>'
-            . '<table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:14px">'
-            . '<tr><td style="padding:5px 0;color:#5d5668">Subtotal</td><td style="padding:5px 0;text-align:right">' . e(money($invoice['subtotal_cents'])) . '</td></tr>'
-            . '<tr><td style="padding:5px 0;color:#5d5668">' . e($taxLabel) . '</td><td style="padding:5px 0;text-align:right">' . e(money($invoice['tax_cents'])) . '</td></tr>'
-            . '<tr><td style="padding:12px 0 0;font-weight:700;border-top:2px solid #1a1520">Total</td><td style="padding:12px 0 0;text-align:right;font-weight:700;border-top:2px solid #1a1520">' . e(money($invoice['total_cents'])) . '</td></tr>'
-            . '<tr><td style="padding:5px 0;color:#5d5668">Paid</td><td style="padding:5px 0;text-align:right;color:#1f7a4d">' . e(money($invoice['amount_paid_cents'])) . '</td></tr>'
-            . '<tr><td style="padding:5px 0;font-weight:600">Balance due</td><td style="padding:5px 0;text-align:right;font-weight:600">' . e(money(max(0, (int) $invoice['total_cents'] - (int) $invoice['amount_paid_cents']))) . '</td></tr></table>'
-            . '<p style="font-size:12px;color:#8a8494;margin:22px 0 0">' . e((string) ($invoice['notes'] ?? '')) . '</p>';
-        $html = self::shell('Invoice', $body);
-        return self::store('invoice', (string) $invoice['ref'], (string) $invoice['user_id'], $invoice['booking_id'] ?? null, (string) $invoice['id'], $html, 'SOWI-invoice-' . $invoice['ref'] . '.pdf');
+
+        $payload = [
+            'brand' => 'sowi',
+            'title' => 'Invoice',
+            'eyebrow' => 'SOWI Home Care',
+            'subtitle' => 'Care services for ' . (string) ($user['full_name'] ?? 'your family'),
+            'status' => self::statusLabel($status),
+            'status_tone' => self::statusTone($status),
+            'parties' => [
+                ['label' => 'Billed to', 'lines' => self::clientLines($user)],
+                ['label' => 'Care address', 'lines' => self::addressLines($booking)],
+            ],
+            'meta' => [
+                ['Invoice', (string) $invoice['ref']],
+                ['Issued', self::date((string) ($invoice['issued_at'] ?: $invoice['created_at']))],
+                ['Due', self::date((string) ($invoice['due_date'] ?: $invoice['created_at']))],
+                ['Service', (string) ($booking['service_name'] ?? 'Home care')],
+                ['Booking', (string) ($booking['ref'] ?? '')],
+                ['County', (string) ($booking['county'] ?? '')],
+            ],
+            'tables' => [[
+                'title' => 'Charges',
+                'columns' => [
+                    ['label' => 'Description'],
+                    ['label' => 'Qty', 'align' => 'right'],
+                    ['label' => 'Amount', 'align' => 'right'],
+                ],
+                'rows' => $rows,
+            ]],
+            'totals' => [
+                ['label' => 'Subtotal', 'value' => money($invoice['subtotal_cents'])],
+                ['label' => (int) $invoice['tax_cents'] > 0 ? 'Sales tax' : 'Sales tax (services exempt)', 'value' => money($invoice['tax_cents'])],
+                ['label' => 'Total', 'value' => money($invoice['total_cents']), 'strong' => true],
+                ['label' => 'Paid', 'value' => money($invoice['amount_paid_cents'])],
+                ['label' => 'Balance due', 'value' => money($balance)],
+            ],
+            'note' => trim((string) ($invoice['notes'] ?? '')),
+        ];
+
+        return self::store('invoice', (string) $invoice['ref'], (string) $invoice['user_id'], $invoice['booking_id'] ?? null, (string) $invoice['id'], $payload, 'SOWI-invoice-' . $invoice['ref'] . '.pdf');
     }
 
     /** @return array<string,mixed> */
     public static function receipt(array $invoice, array $payment): array
     {
         $user = UserService::find((string) $invoice['user_id']) ?? [];
+        $booking = !empty($invoice['booking_id'])
+            ? App::instance()->one('SELECT * FROM bookings WHERE id = ?', [$invoice['booking_id']])
+            : null;
         $balance = max(0, (int) $invoice['total_cents'] - (int) $invoice['amount_paid_cents']);
-        $body = '<p style="font-size:15px;color:#4a4550">Payment received with thanks from <b>' . e($user['full_name'] ?? '') . '</b>.</p>'
-            . '<table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:10px">'
-            . '<tr><td style="padding:6px 0;color:#5d5668">Receipt for</td><td style="padding:6px 0;text-align:right">Invoice ' . e($invoice['ref']) . '</td></tr>'
-            . '<tr><td style="padding:6px 0;color:#5d5668">Date</td><td style="padding:6px 0;text-align:right">' . e(date('M j, Y g:i A', strtotime((string) ($payment['paid_at'] ?? $payment['created_at'] ?? 'now')) ?: time())) . '</td></tr>'
-            . '<tr><td style="padding:6px 0;color:#5d5668">Method</td><td style="padding:6px 0;text-align:right">' . e((string) ($payment['method_label'] ?: ucfirst((string) $payment['provider']))) . '</td></tr>'
-            . '<tr><td style="padding:14px 0 0;font-weight:700;border-top:2px solid #1a1520">Amount paid</td><td style="padding:14px 0 0;text-align:right;font-weight:700;border-top:2px solid #1a1520;color:#b20000">' . e(money($payment['amount_cents'])) . '</td></tr>'
-            . '<tr><td style="padding:6px 0;color:#5d5668">Balance remaining</td><td style="padding:6px 0;text-align:right">' . e(money($balance)) . '</td></tr></table>';
-        $html = self::shell('Payment receipt', $body);
+        $paidAt = (string) ($payment['paid_at'] ?? $payment['created_at'] ?? 'now');
+        $method = (string) ($payment['method_label'] ?: ucfirst((string) $payment['provider']));
+
+        $payload = [
+            'brand' => 'sowi',
+            'title' => 'Payment receipt',
+            'eyebrow' => 'SOWI Home Care',
+            'subtitle' => 'Payment received from ' . (string) ($user['full_name'] ?? 'your family'),
+            'status' => 'Paid',
+            'status_tone' => 'pass',
+            'parties' => [
+                ['label' => 'Received from', 'lines' => self::clientLines($user)],
+                ['label' => 'Payment', 'lines' => array_values(array_filter([
+                    'Invoice ' . (string) $invoice['ref'],
+                    $method,
+                    self::date($paidAt, 'M j, Y g:i A'),
+                ]))],
+            ],
+            'meta' => [
+                ['Receipt for', (string) $invoice['ref']],
+                ['Date', self::date($paidAt, 'M j, Y g:i A')],
+                ['Method', $method],
+                ['Booking', (string) ($booking['ref'] ?? '')],
+            ],
+            'tables' => [[
+                'title' => 'Payment',
+                'columns' => [
+                    ['label' => 'Description'],
+                    ['label' => 'Amount', 'align' => 'right'],
+                ],
+                'rows' => [['Care services, invoice ' . (string) $invoice['ref'], money($payment['amount_cents'])]],
+            ]],
+            'totals' => [
+                ['label' => 'Amount paid', 'value' => money($payment['amount_cents']), 'strong' => true],
+                ['label' => 'Balance remaining', 'value' => money($balance)],
+            ],
+            'note' => 'Thank you for choosing SOWI Home Care.',
+        ];
+
         $receiptKey = (string) ($payment['merchant_ref'] ?? $payment['id'] ?? $payment['created_at'] ?? '');
-        return self::store('receipt', (string) $invoice['ref'] . '-' . $receiptKey, (string) $invoice['user_id'], $invoice['booking_id'] ?? null, (string) $invoice['id'], $html, 'SOWI-receipt-' . $invoice['ref'] . '-' . preg_replace('/[^A-Za-z0-9]+/', '', $receiptKey) . '.pdf');
+        return self::store('receipt', (string) $invoice['ref'] . '-' . $receiptKey, (string) $invoice['user_id'], $invoice['booking_id'] ?? null, (string) $invoice['id'], $payload, 'SOWI-receipt-' . $invoice['ref'] . '-' . preg_replace('/[^A-Za-z0-9]+/', '', $receiptKey) . '.pdf');
     }
 
     /** @return array<string,mixed> */
     public static function carePlan(array $booking): array
     {
         $user = UserService::find((string) $booking['user_id']) ?? [];
-        $recipient = !empty($booking['care_recipient_id']) ? App::instance()->one('SELECT * FROM care_recipients WHERE id = ?', [$booking['care_recipient_id']]) : null;
-        $rows = static function (array $pairs): string {
-            $out = '';
-            foreach ($pairs as $label => $value) {
-                if ($value === null || $value === '') {
-                    continue;
-                }
-                $out .= '<tr><td style="padding:8px 0;color:#5d5668;width:38%">' . e($label) . '</td><td style="padding:8px 0">' . e((string) $value) . '</td></tr>';
+        $recipient = !empty($booking['care_recipient_id'])
+            ? App::instance()->one('SELECT * FROM care_recipients WHERE id = ?', [$booking['care_recipient_id']])
+            : null;
+        $schedule = ($booking['frequency'] ? PricingService::FREQUENCIES[$booking['frequency']] : '') . ', '
+            . self::qty((float) $booking['hours_per_visit']) . ' hours per visit, ' . (int) $booking['visits_per_week'] . ' visits a week';
+
+        $rows = [];
+        foreach ([
+            'Service' => (string) $booking['service_name'],
+            'Schedule' => $schedule,
+            'Start' => !empty($booking['start_date']) ? self::date((string) $booking['start_date'], 'l, F j, Y') . (!empty($booking['start_time']) ? ' at ' . self::date((string) $booking['start_time'], 'g:i A') : '') : '',
+            'Address' => self::oneLine($booking),
+            'County' => (string) ($booking['county'] ?? ''),
+            'Mobility' => (string) ($recipient['mobility_notes'] ?? ''),
+            'Conditions' => (string) ($recipient['conditions_summary'] ?? ''),
+            'Allergies' => (string) ($recipient['allergies'] ?? ''),
+            'Physician' => trim((string) ($recipient['physician_name'] ?? '') . ' ' . (string) ($recipient['physician_phone'] ?? '')),
+        ] as $label => $value) {
+            if (trim($value) !== '') {
+                $rows[] = [$label, $value];
             }
-            return $out;
-        };
-        $schedule = ($booking['frequency'] ? PricingService::FREQUENCIES[$booking['frequency']] : '') . ' · '
-            . self::qty((float) $booking['hours_per_visit']) . ' per visit · ' . (int) $booking['visits_per_week'] . ' visits a week';
-        $body = '<table style="width:100%;border-collapse:collapse;font-size:14px">'
-            . $rows([
-                'Client' => $user['full_name'] ?? '',
-                'Care recipient' => $recipient['full_name'] ?? ($user['full_name'] ?? ''),
-                'Relationship' => $recipient['relationship'] ?? '',
-                'Service' => $booking['service_name'],
-                'Schedule' => $schedule,
-                'Start' => !empty($booking['start_date']) ? date('l, j F Y', strtotime((string) $booking['start_date'])) . (!empty($booking['start_time']) ? ' at ' . date('g:i A', strtotime((string) $booking['start_time'])) : '') : '',
-                'Address' => trim(($booking['address_line1'] ?? '') . ', ' . ($booking['city'] ?? '') . ', ' . ($booking['state'] ?? '') . ' ' . ($booking['zip'] ?? ''), ', '),
-                'County' => $booking['county'] ?? '',
-                'Mobility' => $recipient['mobility_notes'] ?? '',
-                'Conditions' => $recipient['conditions_summary'] ?? '',
-                'Allergies' => $recipient['allergies'] ?? '',
-                'Physician' => trim(($recipient['physician_name'] ?? '') . ' ' . ($recipient['physician_phone'] ?? '')),
-                'Care notes' => $booking['care_notes'] ?? '',
-            ]) . '</table>';
-        $html = self::shell('Care plan', $body);
-        return self::store('care_plan', (string) $booking['ref'], (string) $booking['user_id'], (string) $booking['id'], null, $html, 'SOWI-care-plan-' . $booking['ref'] . '.pdf');
+        }
+
+        $payload = [
+            'brand' => 'sowi',
+            'title' => 'Care plan',
+            'eyebrow' => 'SOWI Home Care',
+            'subtitle' => 'Care plan for ' . (string) ($recipient['full_name'] ?? $user['full_name'] ?? 'your family'),
+            'status' => 'Active',
+            'status_tone' => 'pass',
+            'parties' => [
+                ['label' => 'Client', 'lines' => self::clientLines($user)],
+                ['label' => 'Care recipient', 'lines' => array_values(array_filter([
+                    (string) ($recipient['full_name'] ?? $user['full_name'] ?? ''),
+                    (string) ($recipient['relationship'] ?? ''),
+                ]))],
+            ],
+            'meta' => [
+                ['Booking', (string) $booking['ref']],
+                ['Service', (string) $booking['service_name']],
+                ['Start', !empty($booking['start_date']) ? self::date((string) $booking['start_date']) : ''],
+                ['County', (string) ($booking['county'] ?? '')],
+            ],
+            'tables' => [[
+                'title' => 'Care details',
+                'columns' => [['label' => 'Item'], ['label' => 'Detail']],
+                'rows' => $rows,
+            ]],
+            'note' => trim((string) ($booking['care_notes'] ?? '')),
+        ];
+
+        return self::store('care_plan', (string) $booking['ref'], (string) $booking['user_id'], (string) $booking['id'], null, $payload, 'SOWI-care-plan-' . $booking['ref'] . '.pdf');
     }
 
     /** @return array<string,mixed> */
     public static function statement(array $user, array $invoices): array
     {
-        $rows = '';
+        $rows = [];
         $total = 0;
         $paid = 0;
         foreach ($invoices as $inv) {
             $total += (int) $inv['total_cents'];
             $paid += (int) $inv['amount_paid_cents'];
-            $rows .= '<tr><td style="padding:9px 0;border-bottom:1px solid #eee6e1">' . e($inv['ref']) . '</td>'
-                . '<td style="padding:9px 0;border-bottom:1px solid #eee6e1">' . e(date('M j, Y', strtotime((string) $inv['created_at']))) . '</td>'
-                . '<td style="padding:9px 0;border-bottom:1px solid #eee6e1;text-align:right">' . e(money($inv['total_cents'])) . '</td>'
-                . '<td style="padding:9px 0;border-bottom:1px solid #eee6e1;text-align:right">' . e(money($inv['amount_paid_cents'])) . '</td></tr>';
+            $rows[] = [
+                (string) $inv['ref'],
+                self::date((string) $inv['created_at']),
+                money($inv['total_cents']),
+                money($inv['amount_paid_cents']),
+            ];
         }
-        $body = '<p style="font-size:14px;color:#5d5668">Account statement for ' . e($user['full_name'] ?? '') . '.</p>'
-            . '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px"><thead><tr>'
-            . '<th style="text-align:left;padding:0 0 8px;font-size:11px;letter-spacing:.12em;color:#8a8494">INVOICE</th>'
-            . '<th style="text-align:left;padding:0 0 8px;font-size:11px;letter-spacing:.12em;color:#8a8494">DATE</th>'
-            . '<th style="text-align:right;padding:0 0 8px;font-size:11px;letter-spacing:.12em;color:#8a8494">TOTAL</th>'
-            . '<th style="text-align:right;padding:0 0 8px;font-size:11px;letter-spacing:.12em;color:#8a8494">PAID</th>'
-            . '</tr></thead><tbody>' . $rows . '</tbody></table>'
-            . '<table style="width:100%;font-size:14px;margin-top:14px"><tr><td style="padding:5px 0;color:#5d5668">Total billed</td><td style="text-align:right">' . e(money($total)) . '</td></tr>'
-            . '<tr><td style="padding:5px 0;color:#5d5668">Total paid</td><td style="text-align:right">' . e(money($paid)) . '</td></tr>'
-            . '<tr><td style="padding:10px 0 0;font-weight:700;border-top:2px solid #1a1520">Balance</td><td style="padding:10px 0 0;text-align:right;font-weight:700;border-top:2px solid #1a1520">' . e(money(max(0, $total - $paid))) . '</td></tr></table>';
-        $html = self::shell('Account statement', $body);
-        return self::store('statement', (string) $user['id'] . '-' . date('Ymd'), (string) $user['id'], null, null, $html, 'SOWI-statement-' . date('Ymd') . '.pdf');
+
+        $payload = [
+            'brand' => 'sowi',
+            'title' => 'Account statement',
+            'eyebrow' => 'SOWI Home Care',
+            'subtitle' => 'Account statement for ' . (string) ($user['full_name'] ?? 'your family'),
+            'status' => 'Statement',
+            'status_tone' => 'neutral',
+            'parties' => [
+                ['label' => 'Prepared for', 'lines' => self::clientLines($user)],
+            ],
+            'meta' => [
+                ['Statement date', self::date('now')],
+                ['Invoices', (string) count($invoices)],
+                ['Prepared by', 'SOWI Home Care LLC'],
+            ],
+            'tables' => [[
+                'title' => 'Invoices',
+                'columns' => [
+                    ['label' => 'Invoice'],
+                    ['label' => 'Date'],
+                    ['label' => 'Total', 'align' => 'right'],
+                    ['label' => 'Paid', 'align' => 'right'],
+                ],
+                'rows' => $rows,
+            ]],
+            'totals' => [
+                ['label' => 'Total billed', 'value' => money($total)],
+                ['label' => 'Total paid', 'value' => money($paid)],
+                ['label' => 'Balance', 'value' => money(max(0, $total - $paid)), 'strong' => true],
+            ],
+            'note' => 'Please contact us with any questions about this statement.',
+        ];
+
+        return self::store('statement', (string) $user['id'] . '-' . date('Ymd'), (string) $user['id'], null, null, $payload, 'SOWI-statement-' . date('Ymd') . '.pdf');
     }
 
-    /** @return array<string,mixed> */
-    public static function store(string $type, string $baseRef, ?string $userId, ?string $bookingId, ?string $invoiceId, string $html, string $filename): array
+    /**
+     * Render and store a document on the hub, then register the local row.
+     *
+     * @param array<string,mixed> $payload
+     * @return array<string,mixed>
+     */
+    public static function store(string $type, string $baseRef, ?string $userId, ?string $bookingId, ?string $invoiceId, array $payload, string $filename): array
     {
         $ref = $type . '-' . preg_replace('/[^A-Za-z0-9]+/', '', $baseRef);
         $existing = App::instance()->one('SELECT * FROM documents WHERE ref = ?', [$ref]);
         if ($existing) {
             return $existing;
         }
-        $pdf = '';
+
+        $hubId = null;
+        $hubUrl = null;
+        $bytes = 0;
         if (HubClient::enabled()) {
-            $res = HubClient::pdf($html, ['filename' => $filename, 'subject' => 'SOWI Home Care ' . $type, 'channel' => 'none']);
-            if ($res['ok'] && $res['base64']) {
-                $pdf = (string) $res['base64'];
+            $res = HubClient::document($payload, [
+                'subject' => 'SOWI Home Care ' . str_replace('_', ' ', $type),
+                'document_id' => $ref,
+                'dedupe_key' => 'sowi-doc-' . $ref,
+                'html' => '<p>Your SOWI Home Care ' . e(str_replace('_', ' ', $type)) . ' is ready.</p>',
+            ]);
+            if ($res['ok']) {
+                $hubId = (string) ($res['data']['document']['id'] ?? '');
+                $hubUrl = (string) ($res['data']['document']['url'] ?? '');
+                $bytes = (int) ($res['data']['document']['bytes'] ?? 0);
             }
         }
+
         $id = Ids::uuid();
         App::instance()->run(
-            'INSERT INTO documents (id, ref, type, user_id, booking_id, invoice_id, filename, mime, bytes, html, pdf_base64, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
-            [$id, $ref, $type, $userId, $bookingId, $invoiceId, $filename, 'application/pdf', $pdf !== '' ? (int) (strlen($pdf) * 0.75) : 0, $html, $pdf ?: null, 'generated']
+            'INSERT INTO documents (id, ref, type, user_id, booking_id, invoice_id, filename, mime, bytes, html, pdf_base64, payload_json, hub_id, hub_url, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$id, $ref, $type, $userId, $bookingId, $invoiceId, $filename, 'application/pdf', $bytes, self::fallbackHtml($payload), null, json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $hubId ?: null, $hubUrl ?: null, 'generated']
         );
         return App::instance()->one('SELECT * FROM documents WHERE id = ?', [$id]) ?? [];
     }
@@ -173,46 +290,163 @@ final class DocumentService
     /** @return array<int,array<string,mixed>> */
     public static function forUser(string $userId): array
     {
-        return App::instance()->all('SELECT id, ref, type, filename, bytes, status, created_at FROM documents WHERE user_id = ? ORDER BY created_at DESC', [$userId]);
+        return App::instance()->all('SELECT id, ref, type, filename, bytes, hub_url, status, created_at FROM documents WHERE user_id = ? ORDER BY created_at DESC', [$userId]);
     }
 
     /** Deliver a stored document with its PDF attached. */
     public static function send(array $doc, string $channel, string $to): bool
     {
         $app = App::instance();
-        $html = (string) ($doc['html'] ?? '');
-        if (HubClient::enabled() && $html !== '') {
-            $res = HubClient::pdf($html, [
-                'filename' => (string) $doc['filename'],
+        $payload = json_decode((string) ($doc['payload_json'] ?? ''), true);
+        if (HubClient::enabled() && is_array($payload)) {
+            $opts = [
                 'subject' => 'SOWI Home Care ' . str_replace('_', ' ', (string) $doc['type']),
-                'channel' => $channel,
-                'to' => $to,
-            ]);
+                'document_id' => (string) $doc['ref'],
+                'dedupe_key' => 'sowi-send-' . $doc['ref'] . '-' . $channel . '-' . sha1($to),
+                'html' => '<p>Your SOWI Home Care ' . e(str_replace('_', ' ', (string) $doc['type'])) . ' is attached.</p>',
+            ];
+            if ($channel === 'email') {
+                $opts['emails'] = [$to];
+            } else {
+                $opts['whatsapp'] = [$to];
+            }
+            $res = HubClient::document($payload, $opts);
             if ($res['ok']) {
                 $app->run("UPDATE documents SET status = 'sent' WHERE id = ?", [$doc['id']]);
                 return true;
             }
         }
+
         $link = absolute_url('/document/' . $doc['ref']);
         $body = 'Your SOWI Home Care ' . str_replace('_', ' ', (string) $doc['type']) . ' is ready: ' . $link;
         NotificationService::send($channel, $to, 'document', $body, 'SOWI Home Care ' . $doc['type'], $doc['user_id'] ?? null, $doc['booking_id'] ?? null);
         return true;
     }
 
-    private static function shell(string $title, string $body): string
+    /** @param array<string,mixed> $p */
+    private static function fallbackHtml(array $p): string
     {
-        return '<!doctype html><html><head><meta charset="utf-8"><title>SOWI Home Care ' . e($title) . '</title></head>'
-            . '<body style="margin:0;background:#faf6f3;font-family:Helvetica,Arial,sans-serif;color:#1a1520">'
+        $title = e((string) ($p['title'] ?? 'Document'));
+        $subtitle = e((string) ($p['subtitle'] ?? ''));
+        $parties = '';
+        foreach ((array) ($p['parties'] ?? []) as $party) {
+            $lines = '';
+            foreach ((array) ($party['lines'] ?? []) as $line) {
+                if ((string) $line !== '') {
+                    $lines .= '<div>' . e((string) $line) . '</div>';
+                }
+            }
+            $parties .= '<div style="flex:1"><div style="font-size:11px;color:#6e6678;margin-bottom:4px">' . e((string) ($party['label'] ?? '')) . '</div><div style="font-size:14px">' . $lines . '</div></div>';
+        }
+        $meta = '';
+        foreach ((array) ($p['meta'] ?? []) as $pair) {
+            if (is_array($pair) && count($pair) >= 2 && (string) $pair[1] !== '') {
+                $meta .= '<tr><td style="padding:4px 14px 4px 0;color:#6e6678">' . e((string) $pair[0]) . '</td><td style="padding:4px 0;font-weight:600">' . e((string) $pair[1]) . '</td></tr>';
+            }
+        }
+        $tables = '';
+        foreach ((array) ($p['tables'] ?? []) as $table) {
+            $head = '';
+            foreach ((array) ($table['columns'] ?? []) as $col) {
+                $head .= '<th style="text-align:left;padding:7px 8px;border-bottom:2px solid #1a1520;font-size:11px;color:#6e6678">' . e((string) ($col['label'] ?? '')) . '</th>';
+            }
+            $body = '';
+            foreach ((array) ($table['rows'] ?? []) as $row) {
+                $body .= '<tr>';
+                foreach ((array) $row as $cell) {
+                    $body .= '<td style="padding:7px 8px;border-bottom:1px solid #eee6e1">' . e((string) $cell) . '</td>';
+                }
+                $body .= '</tr>';
+            }
+            $tables .= '<h3 style="font-family:Georgia,serif;color:#1a1520;margin:18px 0 8px">' . e((string) ($table['title'] ?? '')) . '</h3><table style="width:100%;border-collapse:collapse">' . ($head !== '' ? '<thead><tr>' . $head . '</tr></thead>' : '') . '<tbody>' . $body . '</tbody></table>';
+        }
+        $totals = '';
+        foreach ((array) ($p['totals'] ?? []) as $total) {
+            $strong = !empty($total['strong']);
+            $totals .= '<tr><td style="padding:6px 0;color:' . ($strong ? '#1a1520' : '#6e6678') . ';font-weight:' . ($strong ? '700' : '400') . '">' . e((string) ($total['label'] ?? '')) . '</td><td style="padding:6px 0;text-align:right;font-weight:' . ($strong ? '700' : '400') . '">' . e((string) ($total['value'] ?? '')) . '</td></tr>';
+        }
+        $note = trim((string) ($p['note'] ?? ''));
+
+        return '<!doctype html><html><head><meta charset="utf-8"><title>SOWI Home Care ' . $title . '</title></head>'
+            . '<body style="margin:0;background:#fbf7f4;font-family:Helvetica,Arial,sans-serif;color:#1a1520">'
             . '<div style="max-width:760px;margin:0 auto;background:#fff;padding:0 0 30px">'
             . '<div style="padding:26px 40px;border-bottom:3px solid #b20000;display:flex;justify-content:space-between;align-items:center">'
             . '<img src="' . e(self::logo()) . '" alt="SOWI Home Care" style="height:58px;width:auto">'
-            . '<div style="text-align:right;font-size:11px;color:#8a8494;line-height:1.5">' . e(NotificationService::address()) . '<br>' . e(NotificationService::phone()) . '</div></div>'
-            . '<div style="padding:30px 40px 0"><h1 style="font-family:Georgia,serif;font-weight:400;font-size:30px;margin:0 0 20px;color:#1a1520">' . e($title) . '</h1>'
-            . $body . '</div>'
-            . '<div style="margin:34px 40px 0;padding-top:16px;border-top:1px solid #eee6e1;font-size:11px;color:#8a8494;line-height:1.6">'
-            . 'SOWI Home Care LLC · California Home Care Organization HCO# 014700268<br>'
-            . 'Alameda and Contra Costa counties · ' . e(NotificationService::phone()) . ' · ' . e((string) Settings::get('business.email', '')) . '</div>'
+            . '<div style="text-align:right;font-size:11px;color:#6e6678;line-height:1.5">' . e(NotificationService::address()) . '<br>' . e(NotificationService::phone()) . '</div></div>'
+            . '<div style="padding:30px 40px 0"><div style="font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#b20000;font-weight:700">SOWI Home Care</div>'
+            . '<h1 style="font-family:Georgia,serif;font-weight:400;font-size:30px;margin:4px 0 6px;color:#1a1520">' . $title . '</h1>'
+            . '<p style="margin:0 0 18px;color:#6e6678">' . $subtitle . '</p>'
+            . ($parties !== '' ? '<div style="display:flex;gap:24px;border-top:1px solid #eee6e1;border-bottom:1px solid #eee6e1;padding:14px 0">' . $parties . '</div>' : '')
+            . ($meta !== '' ? '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:14px">' . $meta . '</table>' : '')
+            . $tables
+            . ($totals !== '' ? '<table style="width:320px;margin:16px 0 0 auto;border-collapse:collapse;font-size:14px">' . $totals . '</table>' : '')
+            . ($note !== '' ? '<p style="font-size:12px;color:#6e6678;margin:22px 0 0">' . e($note) . '</p>' : '')
+            . '</div>'
+            . '<div style="margin:34px 40px 0;padding-top:16px;border-top:1px solid #eee6e1;font-size:11px;color:#6e6678;line-height:1.6">'
+            . 'SOWI Home Care LLC, California Home Care Organization HCO# 014700268<br>'
+            . 'Alameda and Contra Costa counties, ' . e(NotificationService::phone()) . ', ' . e((string) Settings::get('business.email', '')) . '</div>'
             . '</div></body></html>';
+    }
+
+    /** @param array<string,mixed> $user @return array<int,string> */
+    private static function clientLines(array $user): array
+    {
+        $lines = [(string) ($user['full_name'] ?? '')];
+        if (!empty($user['email'])) {
+            $lines[] = (string) $user['email'];
+        }
+        if (!empty($user['phone'])) {
+            $lines[] = PhoneService::pretty((string) $user['phone']);
+        }
+        return array_values(array_filter($lines, static fn ($v) => trim((string) $v) !== ''));
+    }
+
+    /** @param array<string,mixed>|null $booking @return array<int,string> */
+    private static function addressLines(?array $booking): array
+    {
+        if ($booking === null) {
+            return [];
+        }
+        return array_values(array_filter([
+            (string) ($booking['address_line1'] ?? ''),
+            trim((string) ($booking['city'] ?? '') . ', ' . (string) ($booking['state'] ?? '') . ' ' . (string) ($booking['zip'] ?? ''), ', '),
+        ], static fn ($v) => trim((string) $v) !== ''));
+    }
+
+    /** @param array<string,mixed> $booking */
+    private static function oneLine(array $booking): string
+    {
+        return trim((string) ($booking['address_line1'] ?? '') . ', ' . (string) ($booking['city'] ?? '') . ', ' . (string) ($booking['state'] ?? '') . ' ' . (string) ($booking['zip'] ?? ''), ', ');
+    }
+
+    private static function statusLabel(string $status): string
+    {
+        return match ($status) {
+            'paid' => 'Paid',
+            'partial' => 'Part paid',
+            'sent' => 'Due',
+            'draft' => 'Draft',
+            'void' => 'Void',
+            'refunded' => 'Refunded',
+            default => ucfirst($status),
+        };
+    }
+
+    private static function statusTone(string $status): string
+    {
+        return match ($status) {
+            'paid' => 'pass',
+            'partial' => 'retake',
+            'sent' => 'due',
+            'void' => 'fail',
+            default => 'neutral',
+        };
+    }
+
+    private static function date(string $value, string $format = 'M j, Y'): string
+    {
+        $time = strtotime($value !== '' ? $value : 'now');
+        return date($format, $time !== false ? $time : time());
     }
 
     private static function logo(): string

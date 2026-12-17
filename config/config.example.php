@@ -56,7 +56,7 @@ return [
         'peer'          => 'sowi',
         'shared_secret' => '',
         'timeout'       => 20,
-        'settlement'    => false,
+        'settlement'    => true,
     ],
 
     // Transactional email: hub by default, or this site's own SMTP relay.
