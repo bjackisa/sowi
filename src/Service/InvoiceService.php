@@ -25,6 +25,7 @@ final class InvoiceService
         $invoice = self::get($id);
         EventService::emit('invoice.created', 'invoice', $id, ['invoice_ref' => $ref, 'total_cents' => (int) $quote['total_cents']]);
         SettlementService::intent($invoice);
+        DocumentService::ensureInvoice($invoice);
         NotificationService::invoiceIssued($invoice);
         return $invoice;
     }

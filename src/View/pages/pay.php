@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use Sowi\Service\BookingService;
+use Sowi\Service\DocumentService;
 use Sowi\Service\InvoiceService;
 use Sowi\Service\StripeGateway;
 
@@ -12,6 +13,7 @@ function page_pay(string $ref): void
         page_404();
         return;
     }
+    DocumentService::ensureInvoice($invoice);
     $booking = $invoice['booking_id'] ? BookingService::get((string) $invoice['booking_id']) : null;
     if ($booking && (string) $booking['status'] === 'assessment') {
         header('Location: ' . url('/booking/' . $booking['ref']));

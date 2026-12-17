@@ -157,6 +157,13 @@ final class DocumentService
     }
 
     /** @return array<string,mixed>|null */
+    /** Return the invoice PDF, generating it once if it is missing. */
+    public static function ensureInvoice(array $invoice): array
+    {
+        $ref = 'invoice-' . preg_replace('/[^A-Za-z0-9]+/', '', (string) $invoice['ref']);
+        return self::byRef($ref) ?? self::invoice($invoice);
+    }
+
     public static function byRef(string $ref): ?array
     {
         return App::instance()->one('SELECT * FROM documents WHERE ref = ?', [$ref]);
