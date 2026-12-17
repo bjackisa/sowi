@@ -45,7 +45,7 @@ final class PageRouter
             page_booking($m[1]);
             return;
         }
-        if (preg_match('#^/document/([A-Za-z0-9-]+)$#', $path, $m)) {
+        if (preg_match('#^/document/([A-Za-z0-9_-]+)$#', $path, $m)) {
             page_document($m[1]);
             return;
         }

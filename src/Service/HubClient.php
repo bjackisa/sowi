@@ -123,7 +123,7 @@ final class HubClient
         $payload = [
             'tenant_id' => 'sowi',
             'company_name' => 'SOWI Home Care LLC',
-            'company_logo_url' => rtrim((string) App::instance()->config('app.base_url', 'https://sowi.jackisa.com'), '/') . '/assets/img/brand/logo-full.png',
+            'company_logo_url' => rtrim((string) App::instance()->config('app.base_url', 'https://sowi.jackisa.com'), '/') . '/assets/img/brand/logo-180.png',
             'event' => 'sowi.document',
             'subject' => $opts['subject'] ?? 'SOWI Home Care document',
             'html' => $opts['html'] ?? '<p>Your SOWI Home Care document is ready.</p>',

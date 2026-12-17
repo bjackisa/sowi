@@ -35,8 +35,8 @@ final class DocumentService
         $payload = [
             'brand' => 'sowi',
             'title' => 'Invoice',
-            'eyebrow' => 'SOWI Home Care',
-            'subtitle' => 'Care services for ' . (string) ($user['full_name'] ?? 'your family'),
+            'eyebrow' => 'Accounts receivable',
+            'subtitle' => (string) $invoice['ref'] . ' / SOWI Home Care',
             'status' => self::statusLabel($status),
             'status_tone' => self::statusTone($status),
             'parties' => [
@@ -44,7 +44,7 @@ final class DocumentService
                 ['label' => 'Care address', 'lines' => self::addressLines($booking)],
             ],
             'meta' => [
-                ['Invoice', (string) $invoice['ref']],
+                ['Invoice no.', (string) $invoice['ref']],
                 ['Issued', self::date((string) ($invoice['issued_at'] ?: $invoice['created_at']))],
                 ['Due', self::date((string) ($invoice['due_date'] ?: $invoice['created_at']))],
                 ['Service', (string) ($booking['service_name'] ?? 'Home care')],
@@ -67,7 +67,9 @@ final class DocumentService
                 ['label' => 'Paid', 'value' => money($invoice['amount_paid_cents'])],
                 ['label' => 'Balance due', 'value' => money($balance)],
             ],
-            'note' => trim((string) ($invoice['notes'] ?? '')),
+            'note' => str_starts_with(trim((string) ($invoice['notes'] ?? '')), 'Care services for ')
+                ? ''
+                : trim((string) ($invoice['notes'] ?? '')),
         ];
 
         return self::store('invoice', (string) $invoice['ref'], (string) $invoice['user_id'], $invoice['booking_id'] ?? null, (string) $invoice['id'], $payload, 'SOWI-invoice-' . $invoice['ref'] . '.pdf');
@@ -87,26 +89,23 @@ final class DocumentService
         $payload = [
             'brand' => 'sowi',
             'title' => 'Payment receipt',
-            'eyebrow' => 'SOWI Home Care',
-            'subtitle' => 'Payment received from ' . (string) ($user['full_name'] ?? 'your family'),
+            'eyebrow' => 'Accounts receivable',
+            'subtitle' => (string) $invoice['ref'] . ' / SOWI Home Care',
             'status' => 'Paid',
             'status_tone' => 'pass',
             'parties' => [
                 ['label' => 'Received from', 'lines' => self::clientLines($user)],
                 ['label' => 'Payment', 'lines' => array_values(array_filter([
-                    'Invoice ' . (string) $invoice['ref'],
                     $method,
                     self::date($paidAt, 'M j, Y g:i A'),
                 ]))],
             ],
             'meta' => [
-                ['Receipt for', (string) $invoice['ref']],
-                ['Date', self::date($paidAt, 'M j, Y g:i A')],
-                ['Method', $method],
+                ['Invoice no.', (string) $invoice['ref']],
                 ['Booking', (string) ($booking['ref'] ?? '')],
             ],
             'tables' => [[
-                'title' => 'Payment',
+                'title' => 'Settlement',
                 'columns' => [
                     ['label' => 'Description'],
                     ['label' => 'Amount', 'align' => 'right'],
@@ -121,7 +120,8 @@ final class DocumentService
         ];
 
         $receiptKey = (string) ($payment['merchant_ref'] ?? $payment['id'] ?? $payment['created_at'] ?? '');
-        return self::store('receipt', (string) $invoice['ref'] . '-' . $receiptKey, (string) $invoice['user_id'], $invoice['booking_id'] ?? null, (string) $invoice['id'], $payload, 'SOWI-receipt-' . $invoice['ref'] . '-' . preg_replace('/[^A-Za-z0-9]+/', '', $receiptKey) . '.pdf');
+        $receiptCode = strtoupper(substr(hash('sha256', $receiptKey), 0, 6));
+        return self::store('receipt', (string) $invoice['ref'] . '-' . $receiptKey, (string) $invoice['user_id'], $invoice['booking_id'] ?? null, (string) $invoice['id'], $payload, 'SOWI-receipt-' . $invoice['ref'] . '-' . $receiptCode . '.pdf', 'receipt-' . $invoice['ref'] . '-' . $receiptCode);
     }
 
     /** @return array<string,mixed> */
@@ -154,8 +154,8 @@ final class DocumentService
         $payload = [
             'brand' => 'sowi',
             'title' => 'Care plan',
-            'eyebrow' => 'SOWI Home Care',
-            'subtitle' => 'Care plan for ' . (string) ($recipient['full_name'] ?? $user['full_name'] ?? 'your family'),
+            'eyebrow' => 'Care services',
+            'subtitle' => (string) $booking['ref'] . ' / SOWI Home Care',
             'status' => 'Active',
             'status_tone' => 'pass',
             'parties' => [
@@ -167,9 +167,6 @@ final class DocumentService
             ],
             'meta' => [
                 ['Booking', (string) $booking['ref']],
-                ['Service', (string) $booking['service_name']],
-                ['Start', !empty($booking['start_date']) ? self::date((string) $booking['start_date']) : ''],
-                ['County', (string) ($booking['county'] ?? '')],
             ],
             'tables' => [[
                 'title' => 'Care details',
@@ -179,7 +176,7 @@ final class DocumentService
             'note' => trim((string) ($booking['care_notes'] ?? '')),
         ];
 
-        return self::store('care_plan', (string) $booking['ref'], (string) $booking['user_id'], (string) $booking['id'], null, $payload, 'SOWI-care-plan-' . $booking['ref'] . '.pdf');
+        return self::store('care_plan', (string) $booking['ref'], (string) $booking['user_id'], (string) $booking['id'], null, $payload, 'SOWI-care-plan-' . $booking['ref'] . '.pdf', 'care-plan-' . str_replace('-', '', (string) $booking['ref']));
     }
 
     /** @return array<string,mixed> */
@@ -202,8 +199,8 @@ final class DocumentService
         $payload = [
             'brand' => 'sowi',
             'title' => 'Account statement',
-            'eyebrow' => 'SOWI Home Care',
-            'subtitle' => 'Account statement for ' . (string) ($user['full_name'] ?? 'your family'),
+            'eyebrow' => 'Account',
+            'subtitle' => self::date('now', 'M j, Y') . ' / SOWI Home Care',
             'status' => 'Statement',
             'status_tone' => 'neutral',
             'parties' => [
@@ -232,7 +229,7 @@ final class DocumentService
             'note' => 'Please contact us with any questions about this statement.',
         ];
 
-        return self::store('statement', (string) $user['id'] . '-' . date('Ymd'), (string) $user['id'], null, null, $payload, 'SOWI-statement-' . date('Ymd') . '.pdf');
+        return self::store('statement', (string) $user['id'] . '-' . date('Ymd'), (string) $user['id'], null, null, $payload, 'SOWI-statement-' . date('Ymd') . '.pdf', 'statement-' . date('Ymd') . '-' . strtoupper(substr(hash('sha256', (string) $user['id']), 0, 4)));
     }
 
     /**
@@ -241,12 +238,12 @@ final class DocumentService
      * @param array<string,mixed> $payload
      * @return array<string,mixed>
      */
-    public static function store(string $type, string $baseRef, ?string $userId, ?string $bookingId, ?string $invoiceId, array $payload, string $filename): array
+    public static function store(string $type, string $baseRef, ?string $userId, ?string $bookingId, ?string $invoiceId, array $payload, string $filename, ?string $displayRef = null): array
     {
         $app = App::instance();
         $ref = $type . '-' . preg_replace('/[^A-Za-z0-9]+/', '', $baseRef);
         $existing = $app->one('SELECT * FROM documents WHERE ref = ?', [$ref]);
-        $hub = self::renderHub($type, $ref, $payload);
+        $hub = self::renderHub($type, $ref, $payload, $displayRef);
 
         if ($existing) {
             if (trim((string) ($existing['hub_url'] ?? '')) !== '') {
@@ -343,7 +340,7 @@ final class DocumentService
      * @param array<string,mixed> $payload
      * @return array{hub_id:string,hub_url:string,bytes:int}
      */
-    private static function renderHub(string $type, string $ref, array $payload): array
+    private static function renderHub(string $type, string $ref, array $payload, ?string $displayRef = null): array
     {
         $hub = ['hub_id' => '', 'hub_url' => '', 'bytes' => 0];
         if (!HubClient::enabled()) {
@@ -351,7 +348,7 @@ final class DocumentService
         }
         $res = HubClient::document($payload, [
             'subject' => 'SOWI Home Care ' . str_replace('_', ' ', $type),
-            'document_id' => $ref,
+            'document_id' => $displayRef ?? $ref,
             'dedupe_key' => 'sowi-doc-' . $ref,
             'html' => '<p>Your SOWI Home Care ' . e(str_replace('_', ' ', $type)) . ' is ready.</p>',
         ]);
@@ -501,6 +498,7 @@ final class DocumentService
         }
         return array_values(array_filter([
             (string) ($booking['address_line1'] ?? ''),
+            (string) ($booking['address_line2'] ?? ''),
             trim((string) ($booking['city'] ?? '') . ', ' . (string) ($booking['state'] ?? '') . ' ' . (string) ($booking['zip'] ?? ''), ', '),
         ], static fn ($v) => trim((string) $v) !== ''));
     }
@@ -546,7 +544,7 @@ final class DocumentService
         if (self::$logo !== null) {
             return self::$logo;
         }
-        $path = App::root() . '/public_html/assets/img/brand/logo-full.png';
+        $path = App::root() . '/public_html/assets/img/brand/logo-180.png';
         if (is_file($path)) {
             self::$logo = 'data:image/png;base64,' . base64_encode((string) file_get_contents($path));
         } else {
