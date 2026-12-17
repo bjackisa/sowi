@@ -283,11 +283,12 @@ final class DocumentService
             return $doc;
         }
         $type = (string) ($doc['type'] ?? '');
+        $fresh = null;
         try {
             if ($type === 'invoice') {
                 $invoice = !empty($doc['invoice_id']) ? InvoiceService::get((string) $doc['invoice_id']) : null;
                 if ($invoice) {
-                    return self::invoice($invoice);
+                    $fresh = self::invoice($invoice);
                 }
             } elseif ($type === 'receipt') {
                 $invoice = !empty($doc['invoice_id']) ? InvoiceService::get((string) $doc['invoice_id']) : null;
@@ -296,23 +297,46 @@ final class DocumentService
                     [$invoice['id']]
                 ) : null;
                 if ($invoice && $payment) {
-                    return self::receipt($invoice, $payment);
+                    $fresh = self::receipt($invoice, $payment);
                 }
             } elseif ($type === 'care_plan') {
                 $booking = !empty($doc['booking_id']) ? BookingService::get((string) $doc['booking_id']) : null;
                 if ($booking) {
-                    return self::carePlan($booking);
+                    $fresh = self::carePlan($booking);
                 }
             } elseif ($type === 'statement') {
                 $user = !empty($doc['user_id']) ? UserService::find((string) $doc['user_id']) : null;
                 if ($user) {
-                    return self::statement($user, InvoiceService::forUser((string) $user['id']));
+                    $fresh = self::statement($user, InvoiceService::forUser((string) $user['id']));
                 }
             }
         } catch (\Throwable $e) {
             App::instance()->log('error', 'document refresh failed', ['ref' => $doc['ref'] ?? '', 'error' => $e->getMessage()]);
         }
-        return $doc;
+        return $fresh ? self::adopt($doc, $fresh) : $doc;
+    }
+
+    /**
+     * Old rows may use a different ref than the current generator. Keep the
+     * original ref reachable by copying the hub result onto it.
+     *
+     * @param array<string,mixed> $doc
+     * @param array<string,mixed> $fresh
+     * @return array<string,mixed>
+     */
+    private static function adopt(array $doc, array $fresh): array
+    {
+        if (($fresh['ref'] ?? '') === ($doc['ref'] ?? '')) {
+            return $fresh;
+        }
+        if (trim((string) ($fresh['hub_url'] ?? '')) === '') {
+            return $doc;
+        }
+        App::instance()->run(
+            'UPDATE documents SET filename = ?, bytes = ?, html = ?, payload_json = ?, hub_id = ?, hub_url = ?, status = ? WHERE id = ?',
+            [$fresh['filename'], $fresh['bytes'], $fresh['html'], $fresh['payload_json'], $fresh['hub_id'], $fresh['hub_url'], $fresh['status'], $doc['id']]
+        );
+        return App::instance()->one('SELECT * FROM documents WHERE id = ?', [$doc['id']]) ?? $doc;
     }
 
     /**
