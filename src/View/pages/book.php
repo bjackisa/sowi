@@ -191,7 +191,7 @@ function page_book(): void
             <div class="field-grid">
               <div class="field"><label for="c-name">Your full name</label><input id="c-name" name="contact[name]" autocomplete="name" value="<?= e($user['full_name'] ?? '') ?>" required></div>
               <div class="field"><label for="c-email">Email</label><input id="c-email" name="contact[email]" type="email" autocomplete="email" value="<?= e($user['email'] ?? '') ?>" required></div>
-              <div class="field"><label for="c-phone">Phone</label><input id="c-phone" name="contact[phone]" type="tel" autocomplete="tel" placeholder="(510) 555-0134" value="<?= e($user['phone'] ?? '') ?>" required></div>
+              <div class="field"><label for="c-phone">Phone</label><input id="c-phone" name="contact[phone]" type="tel" autocomplete="tel" placeholder="+1 510 555 0134 or +256 742 459 007" value="<?= e($user['phone'] ?? '') ?>" required></div>
             </div>
             <div class="field"><label for="notes">Anything else we should know?</label><textarea id="notes" name="care_notes" rows="3" placeholder="Optional"></textarea></div>
             <div class="book-nav"><button class="btn btn-ghost" type="button" data-prev><?= ph('arrow-left') ?> Back</button><button class="btn btn-lg" type="button" data-next>Review <?= ph('arrow-right') ?></button></div>

@@ -50,7 +50,7 @@ final class UserService
     {
         $e164 = PhoneService::e164($phone);
         if (!$e164) {
-            throw new \InvalidArgumentException('Enter a valid US or Canada phone number.');
+            throw new \InvalidArgumentException('Enter a valid phone number with the country code.');
         }
         if ($existing = self::findByPhone($e164)) {
             if ($email && empty($existing['email']) && filter_var($email, FILTER_VALIDATE_EMAIL)) {

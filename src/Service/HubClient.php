@@ -60,11 +60,16 @@ final class HubClient
         return ['ok' => $status >= 200 && $status < 300, 'status' => $status, 'data' => $data, 'error' => $error];
     }
 
-    public static function whatsapp(string $e164, string $body, ?string $template = null, ?array $media = null): array
+    public static function whatsapp(string $e164, string $body, ?string $template = null, ?array $media = null, ?array $options = null): array
     {
         $payload = ['to' => ltrim($e164, '+'), 'body' => $body, 'template' => $template];
         if ($media) {
             $payload['media'] = $media;
+        }
+        foreach (['actions', 'buttons', 'title', 'footer'] as $key) {
+            if (isset($options[$key])) {
+                $payload[$key] = $options[$key];
+            }
         }
         return self::post('whapi/send', $payload);
     }

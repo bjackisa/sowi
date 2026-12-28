@@ -188,7 +188,7 @@ final class BookingController
             $e['contact.email'] = 'Enter a valid email address.';
         }
         if (!PhoneService::valid($r->string('contact.phone'))) {
-            $e['contact.phone'] = 'Enter a valid 10-digit US phone number.';
+            $e['contact.phone'] = 'Enter a valid phone number with the country code (e.g. +1 510 555 0134 or +256 742 459 007).';
         }
         return $e;
     }

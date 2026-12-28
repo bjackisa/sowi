@@ -169,7 +169,7 @@
         input.type = 'tel';
         input.inputMode = 'tel';
         input.autocomplete = 'tel';
-        input.placeholder = '(510) 555-0134';
+        input.placeholder = '+1 510 555 0134 or +256 742 459 007';
         submit.innerHTML = '<i class="ph ph-whatsapp-logo" aria-hidden="true"></i> Send code on WhatsApp';
       } else {
         label.textContent = 'Email address';
@@ -641,7 +641,7 @@
         if (!val('contact[name]')) { toast('Add your name.', 'error'); $('[name="contact[name]"]', bookForm).focus(); return false; }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val('contact[email]'))) { toast('Add a valid email address.', 'error'); $('[name="contact[email]"]', bookForm).focus(); return false; }
         const digits = val('contact[phone]').replace(/\D/g, '');
-        if (digits.length !== 10 && !(digits.length === 11 && digits[0] === '1')) { toast('Add a 10-digit US phone number.', 'error'); $('[name="contact[phone]"]', bookForm).focus(); return false; }
+        if (digits.length < 8 || digits.length > 15) { toast('Add a valid phone number with the country code, e.g. +256 742 459 007.', 'error'); $('[name="contact[phone]"]', bookForm).focus(); return false; }
       }
       return true;
     }

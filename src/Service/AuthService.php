@@ -59,7 +59,7 @@ final class AuthService
     // ── Passwordless sign-in: email or WhatsApp ─────────────────────────────
 
     /**
-     * Normalise an email or US/Canada phone number into a single OTP identifier.
+     * Normalise an email or international phone number into a single OTP identifier.
      * @return array{identifier:string,channel:string}|null
      */
     public static function normalizeIdentifier(string $value): ?array
@@ -89,7 +89,7 @@ final class AuthService
         $norm = self::normalizeIdentifier($identifier);
         if (!$norm) {
             return ['sent' => false, 'queued' => false, 'channel' => 'email', 'identifier' => $identifier, 'is_new' => false,
-                'error' => 'Enter a valid email address or a 10-digit US phone number.'];
+                'error' => 'Enter a valid email address or phone number with the country code (e.g. +256 742 459 007).'];
         }
         $identifier = $norm['identifier'];
         $channel = $norm['channel'];

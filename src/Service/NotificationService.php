@@ -29,8 +29,14 @@ final class NotificationService
 
     public static function otpWhatsApp(string $phone, string $code, int $minutes): string
     {
-        $body = "Your SOWI Home Care sign-in code is *{$code}*. It expires in {$minutes} minutes. Never share it." . self::sign();
-        return self::send('whatsapp', $phone, 'otp', $body, null, null, null, null, false);
+        $body = "Your SOWI Home Care sign-in code is *{$code}*. It expires in {$minutes} minutes. Never share it.";
+        return self::send('whatsapp', $phone, 'otp', $body, null, null, null, null, false, [
+            'title'   => 'Your sign-in code',
+            'footer'  => 'Jackisa Office',
+            'actions' => [
+                ['type' => 'copy', 'title' => 'Copy code', 'payload' => $code],
+            ],
+        ]);
     }
 
     // ── Bookings ────────────────────────────────────────────────────────────
@@ -45,7 +51,15 @@ final class NotificationService
         $body = "Thank you, $first.\nWe have your care request *{$b['ref']}* for {$b['service_name']}.\n$when\n"
             . 'A care coordinator will call to confirm the plan and match a caregiver.' . self::sign();
         if ($phone !== '') {
-            self::send('whatsapp', $phone, 'booking_received', $body, null, $b['user_id'] ?? null, $b['id']);
+            $actions = [['type' => 'url', 'title' => 'View request', 'payload' => absolute_url('/booking/' . $b['ref'])]];
+            if (self::callNumber() !== '') {
+                $actions[] = ['type' => 'call', 'title' => 'Call us', 'payload' => self::callNumber()];
+            }
+            self::send('whatsapp', $phone, 'booking_received', $body, null, $b['user_id'] ?? null, $b['id'], null, true, [
+                'title'   => 'Care request received',
+                'footer'  => 'Jackisa Office',
+                'actions' => $actions,
+            ]);
         }
         if ($email !== '') {
             $html = self::shell('We have your care request', 'A coordinator will call to confirm.',
@@ -66,7 +80,15 @@ final class NotificationService
         $label = ucfirst(str_replace('_', ' ', $status));
         $body = "Update on your care request *{$b['ref']}*: *{$label}*." . ($note ? "\n$note" : '') . self::sign();
         if ($phone !== '') {
-            self::send('whatsapp', $phone, 'booking_status', $body, null, $b['user_id'] ?? null, $b['id']);
+            $actions = [['type' => 'url', 'title' => 'View request', 'payload' => absolute_url('/booking/' . $b['ref'])]];
+            if (self::callNumber() !== '') {
+                $actions[] = ['type' => 'call', 'title' => 'Call us', 'payload' => self::callNumber()];
+            }
+            self::send('whatsapp', $phone, 'booking_status', $body, null, $b['user_id'] ?? null, $b['id'], null, true, [
+                'title'   => 'Care request ' . $label,
+                'footer'  => 'Jackisa Office',
+                'actions' => $actions,
+            ]);
         }
         if ($email !== '') {
             $html = self::shell('Your care request is ' . strtolower($label), 'An update on ' . $b['ref'] . '.',
@@ -85,7 +107,26 @@ final class NotificationService
         $body = 'Payment of ' . money($payment['amount_cents']) . " received for invoice *{$invoice['ref']}*. Thank you."
             . ($invoice['status'] === 'paid' ? ' Your balance is clear.' : '') . self::sign();
         if (!empty($user['phone'])) {
-            self::send('whatsapp', $user['phone'], 'payment_received', $body, null, $invoice['user_id'], $invoice['booking_id'], $invoice['id'], true);
+            $doc = DocumentService::receipt($invoice, $payment);
+            $receiptLink = (string) ($doc['hub_url'] ?? '') ?: absolute_url('/document/' . (string) ($doc['ref'] ?? ''));
+            if ($receiptLink !== '') {
+                $body .= "\nView: $receiptLink";
+            }
+            $actions = [['type' => 'url', 'title' => 'View receipt', 'payload' => $receiptLink]];
+            if (self::callNumber() !== '') {
+                $actions[] = ['type' => 'call', 'title' => 'Call us', 'payload' => self::callNumber()];
+            }
+            self::send('whatsapp', $user['phone'], 'payment_received', $body, null, $invoice['user_id'], $invoice['booking_id'], $invoice['id'], true, [
+                'title'         => 'Payment received',
+                'footer'        => 'Jackisa Office',
+                'actions'       => $actions,
+                'media'         => $receiptLink !== '' ? [
+                    'kind'     => 'document',
+                    'url'      => $receiptLink,
+                    'filename' => (string) ($doc['filename'] ?? ('SOWI-receipt-' . $invoice['ref'] . '.pdf')),
+                    'caption'  => $body,
+                ] : null,
+            ]);
         }
         if (!empty($user['email'])) {
             $html = self::shell('Payment received', 'Thank you for your payment.',
@@ -102,9 +143,29 @@ final class NotificationService
     {
         $user = UserService::find((string) $invoice['user_id']);
         $link = absolute_url('/document/invoice-' . $invoice['ref']);
-        $body = "Invoice *{$invoice['ref']}* for " . money($invoice['total_cents']) . " is ready.\nView or pay: $link" . self::sign();
+        $payLink = absolute_url('/pay/' . $invoice['ref']);
+        $body = "Invoice *{$invoice['ref']}* for " . money($invoice['total_cents']) . " is attached.\nPay online: $payLink" . self::sign();
         if (!empty($user['phone'])) {
-            self::send('whatsapp', $user['phone'], 'invoice_issued', $body, null, $invoice['user_id'], $invoice['booking_id']);
+            $doc = DocumentService::ensureInvoice($invoice);
+            $pdfLink = (string) ($doc['hub_url'] ?? '') ?: $link;
+            $actions = [
+                ['type' => 'url', 'title' => 'Pay invoice', 'payload' => absolute_url('/pay/' . $invoice['ref'])],
+                ['type' => 'url', 'title' => 'View invoice', 'payload' => $pdfLink],
+            ];
+            if (self::callNumber() !== '') {
+                $actions[] = ['type' => 'call', 'title' => 'Call us', 'payload' => self::callNumber()];
+            }
+            self::send('whatsapp', $user['phone'], 'invoice_issued', $body, null, $invoice['user_id'], $invoice['booking_id'], $invoice['id'], true, [
+                'title'         => 'Invoice ' . $invoice['ref'],
+                'footer'        => 'Jackisa Office',
+                'actions'       => $actions,
+                'media'         => $pdfLink !== '' ? [
+                    'kind'     => 'document',
+                    'url'      => $pdfLink,
+                    'filename' => (string) ($doc['filename'] ?? ('SOWI-invoice-' . $invoice['ref'] . '.pdf')),
+                    'caption'  => $body,
+                ] : null,
+            ]);
         }
         if (!empty($user['email'])) {
             $html = self::shell('Your invoice is ready', 'Invoice ' . $invoice['ref'] . '.',
@@ -121,7 +182,15 @@ final class NotificationService
         self::adminAlert('Website message from ' . $m['name'] . ($m['service'] ? ' · ' . $m['service'] : '') . ' · ' . $m['email']);
         if (!empty($m['phone'])) {
             $body = 'Thank you, ' . $m['name'] . ". We received your message and a care coordinator will reply shortly.\nIf you need care urgently, call " . self::phone() . self::sign();
-            self::send('whatsapp', (string) $m['phone'], 'contact_received', $body, null, null, null, null, false);
+            $options = null;
+            if (self::callNumber() !== '') {
+                $options = [
+                    'title'   => 'Message received',
+                    'footer'  => 'Jackisa Office',
+                    'actions' => [['type' => 'call', 'title' => 'Call us', 'payload' => self::callNumber()]],
+                ];
+            }
+            self::send('whatsapp', (string) $m['phone'], 'contact_received', $body, null, null, null, null, false, $options);
         }
         if (!empty($m['email']) && filter_var($m['email'], FILTER_VALIDATE_EMAIL)) {
             $html = self::shell('We received your message', 'A care coordinator will reply shortly.',
@@ -147,13 +216,13 @@ final class NotificationService
 
     // ── Delivery ────────────────────────────────────────────────────────────
 
-    public static function send(string $channel, string $to, string $template, string $body, ?string $subject = null, ?string $userId = null, ?string $bookingId = null, ?string $invoiceId = null, bool $respectSetting = true): string
+    public static function send(string $channel, string $to, string $template, string $body, ?string $subject = null, ?string $userId = null, ?string $bookingId = null, ?string $invoiceId = null, bool $respectSetting = true, ?array $options = null): string
     {
         $app = App::instance();
         $id = Ids::uuid();
         $app->run(
-            'INSERT INTO notifications (id, user_id, booking_id, invoice_id, channel, to_address, template, subject, body) VALUES (?,?,?,?,?,?,?,?,?)',
-            [$id, $userId, $bookingId, $invoiceId, $channel, $to, $template, $subject, $body]
+            'INSERT INTO notifications (id, user_id, booking_id, invoice_id, channel, to_address, template, subject, body, meta) VALUES (?,?,?,?,?,?,?,?,?,?)',
+            [$id, $userId, $bookingId, $invoiceId, $channel, $to, $template, $subject, $body, $options !== null ? json_encode($options, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : null]
         );
         if ($respectSetting && $channel === 'whatsapp' && !Settings::bool('notifications.whatsapp', true)) {
             $app->run("UPDATE notifications SET status = 'skipped', error = 'disabled in settings' WHERE id = ?", [$id]);
@@ -178,7 +247,19 @@ final class NotificationService
             }
             return 'queued';
         }
-        $res = $isMail ? self::sendMail($n) : HubClient::whatsapp($n['to_address'], $n['body'], $n['template']);
+        $meta = null;
+        if (!empty($n['meta'])) {
+            $decoded = json_decode((string) $n['meta'], true);
+            if (is_array($decoded)) {
+                $meta = $decoded;
+            }
+        }
+        $media = null;
+        if (is_array($meta['media'] ?? null)) {
+            $media = $meta['media'];
+            unset($meta['media']);
+        }
+        $res = $isMail ? self::sendMail($n) : HubClient::whatsapp($n['to_address'], $n['body'], $n['template'], $media, $meta);
         $status = $res['ok'] ? 'sent' : ((int) $n['attempts'] >= 4 ? 'failed' : 'queued');
         $app->run(
             'UPDATE notifications SET status = ?, provider_id = ?, error = ?, attempts = attempts + 1' . ($status === 'sent' ? ', sent_at = NOW()' : '') . ' WHERE id = ?',
@@ -230,7 +311,7 @@ final class NotificationService
             . '<h1 style="font-family:Georgia,serif;font-weight:400;font-size:26px;margin:0 0 14px;color:#1a1520">' . e($title) . '</h1>'
             . $inner
             . '</div>'
-            . '<div style="padding:18px 30px;background:#f6f1fa;color:#6b6473;font-size:12px">SOWI Home Care LLC · ' . e(self::address()) . '<br>' . e(self::phone()) . ' · ' . e((string) Settings::get('business.email', '')) . '</div>'
+            . '<div style="padding:18px 30px;background:#f6f1fa;color:#6b6473;font-size:12px">SOWI Home Care LLC · ' . e(self::address()) . '<br>' . e(self::phone()) . ' · ' . e((string) Settings::get('business.email', '')) . '<br>Jackisa Office</div>'
             . '</div></div>';
     }
 
@@ -250,6 +331,12 @@ final class NotificationService
     public static function phone(): string
     {
         return PhoneService::pretty((string) Settings::get('business.phone', '+15103903861'));
+    }
+
+    private static function callNumber(): string
+    {
+        $digits = preg_replace('/\D/', '', (string) Settings::get('business.phone', '+15103903861'));
+        return $digits === '' ? '' : '+' . $digits;
     }
 
     public static function address(): string

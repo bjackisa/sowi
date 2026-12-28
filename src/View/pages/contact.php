@@ -34,7 +34,7 @@ function page_contact(): void
           <div class="field"><label for="c-name">Full name</label><input id="c-name" name="name" required autocomplete="name"></div>
           <div class="field-row">
             <div class="field"><label for="c-email">Email</label><input id="c-email" name="email" type="email" required autocomplete="email"></div>
-            <div class="field"><label for="c-phone">Phone</label><input id="c-phone" name="phone" type="tel" autocomplete="tel" placeholder="(510) 555-0134"></div>
+            <div class="field"><label for="c-phone">Phone</label><input id="c-phone" name="phone" type="tel" autocomplete="tel" placeholder="+1 510 555 0134 or +256 742 459 007"></div>
           </div>
           <div class="field"><label for="c-service">Care needed</label>
             <select id="c-service" name="service">

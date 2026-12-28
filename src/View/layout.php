@@ -190,7 +190,7 @@ function site_footer(): void
     </div>
   </div>
   <div class="wrap foot-bottom">
-    <span>&copy; <?= date('Y') ?> Jackisa Technologies SMC Limited, Licensed to SOWI Home Care LLC. All Rights Reserved.</span>
+    <span>&copy; <?= date('Y') ?> a <a href="https://office.jackisa.com">Jackisa Office</a> product, Licensed to SOWI Home Care LLC. All Rights Reserved.</span>
   </div>
 </footer>
 <div class="mobile-dock">

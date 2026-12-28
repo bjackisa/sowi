@@ -3,8 +3,11 @@ config/config.local.php
 .openhands/
 .agent_tmp/
 node_modules/
-vendor/
+/vendor/
 *.log
 logs/
 .env
 .DS_Store
+
+# Local rollback backups (server only)
+*.bak*
